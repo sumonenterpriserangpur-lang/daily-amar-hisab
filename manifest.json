@@ -1,6 +1,6 @@
 {
   "name": "Daily Amar Hisab",
-  "short_name": "Daily Hisab",
+ "short_name": "Daily Amar Hisab",
   "description": "দৈনিক আয়-ব্যয়, লোন ও বাইক মেইনটেন্যান্স হিসাব",
   "start_url": "index.html",
   "display": "standalone",

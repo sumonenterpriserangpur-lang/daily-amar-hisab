@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="bn">
+
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Daily Hisab & Bike Tracker</title>
+<link rel="manifest" href="manifest.json">
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js');}</script>
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:sans-serif}
+html,body{overscroll-behavior-y:contain;background:#f1f5f9;color:#1e293b}
+body{padding-bottom:80px}
+.hidden{display:none!important}
+#pinScreen{min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0f172a;padding:20px}
+.pin-card{background:#fff;padding:28px;border-radius:14px;width:100%;max-width:340px;text-align:center;border-top:5px solid #0284c7}
+.pin-input{width:100%;padding:12px;font-size:20px;text-align:center;border:2px solid #cbd5e1;border-radius:8px;margin:15px 0;letter-spacing:6px}
+.header{background:#0f172a;color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #f59e0b;position:sticky;top:0;z-index:99}
+.container{width:100%;max-width:100%;margin:0;padding:10px}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px}
+.grid-2{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
+.stat-card{padding:10px 6px;border-radius:10px;color:#fff;text-align:center}
+.bg-green{background:#16a34a}.bg-red{background:#dc2626}.bg-blue{background:#0284c7}.bg-slate{background:#334155}.bg-amber{background:#d97706}
+.stat-lbl{font-size:11px;opacity:.9}.stat-val{font-size:15px;font-weight:800;margin-top:2px}
+.card{background:#fff;border-radius:12px;padding:14px;box-shadow:0 2px 6px rgba(0,0,0,.05);margin-bottom:12px}
+.form-group{margin-bottom:10px}
+.form-label{display:block;font-size:12px;font-weight:700;margin-bottom:3px;color:#334155}
+.form-control{width:100%;padding:9px 10px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:14px;background:#f8fafc}
+.btn{width:100%;padding:11px;border:none;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;background:#0284c7;color:#fff}
+.btn-amber{background:#f59e0b;color:#0f172a}
+.btn-dark{background:#0f172a;color:#fff}
+.btn-sec{background:#64748b;color:#fff;margin-bottom:6px}
+.item-row{background:#fff;border-radius:10px;padding:11px;margin-bottom:8px;border-left:5px solid #16a34a;display:flex;justify-content:space-between;align-items:center;box-shadow:0 1px 4px rgba(0,0,0,.04)}
+.item-row.exp{border-left-color:#dc2626}
+.badge{font-size:10px;background:#e0f2fe;color:#0284c7;padding:2px 6px;border-radius:4px;font-weight:700}
+.act-btn{border:none;padding:4px 8px;border-radius:4px;font-size:11px;font-weight:700;margin-top:4px;margin-left:3px;cursor:pointer}
+.edit-btn{background:#e0f2fe;color:#0369a1}
+.del-btn{background:#fee2e2;color:#b91c1c}
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:#fff;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #cbd5e1;z-index:99}
+.nav-btn{padding:8px 2px;text-align:center;font-size:11px;font-weight:700;color:#64748b;background:none;border:none;cursor:pointer}
+.nav-btn.active{color:#0f172a;border-top:3px solid #f59e0b;background:#fffbeb}
+.nav-ico{font-size:15px;display:block;margin-bottom:2px}
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl th,.tbl td{border:1px solid #cbd5e1;padding:6px;text-align:left}
+.tbl th{background:#0f172a;color:#fff}
+@media print{.no-print,.bottom-nav{display:none!important}body{padding:0;background:#fff}.card{box-shadow:none;padding:0}}
+</style>
+</head>
+<body>
+
+<div id="pinScreen">
+  <div class="pin-card">
+    <h3>পিন দিয়ে প্রবেশ করুন</h3>
+    <p style="font-size:12px;color:#64748b;margin-top:4px">দৈনিক আয়-ব্যয় ও বাইক হিসাব</p>
+    <form id="pinForm">
+      <input type="password" id="pinIn" class="pin-input" placeholder="••••" required>
+      <div id="pinErr" style="color:#dc2626;font-size:12px;margin-bottom:8px;display:none">ভুল পিন! (ডিফল্ট: 1234)</div>
+      <button type="submit" class="btn">প্রবেশ করুন</button>
+    </form>
+  </div>
+</div>
+
+<div id="appBox" class="hidden">
+  <div class="header no-print">
+    <div>
+      <div style="font-weight:800;font-size:15px">❖ দৈনিক আয়-ব্যয় ও বাইক হিসাব</div>
+      <div style="font-size:10px;color:#86efac">● অফলাইন সুরক্ষিত ডাটাবেস</div>
+    </div>
+    <div style="display:flex;gap:6px">
+      <button onclick="openBackupModal()" style="background:#0284c7;color:#fff;border:none;padding:5px 8px;border-radius:6px;font-weight:700;font-size:11px">⚙ ব্যাকআপ</button>
+      <button onclick="lockApp()" style="background:#f59e0b;color:#0f172a;border:none;padding:5px 8px;border-radius:6px;font-weight:700;font-size:11px">লক</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <!-- TAB 1: DAILY INCOME & EXPENSE -->
+    <div id="tabDaily" class="tab-sec">
+      <div class="grid-3">
+        <div class="stat-card bg-green"><div class="stat-lbl">মোট আয়</div><div class="stat-val" id="dInc">৳ ০</div></div>
+        <div class="stat-card bg-red"><div class="stat-lbl">মোট ব্যয়</div><div class="stat-val" id="dExp">৳ ০</div></div>
+        <div class="stat-card bg-blue"><div class="stat-lbl">ব্যালেন্স</div><div class="stat-val" id="dBal">৳ ০</div></div>
+      </div>
+
+      <div class="card">
+        <div style="font-weight:700;margin-bottom:10px;border-bottom:1px solid #e2e8f0;padding-bottom:6px" id="dFormTitle">+ দৈনিক আয় / ব্যয় যোগ করুন</div>
+        <form id="dailyForm">
+          <input type="hidden" id="dEditId">
+          <div class="grid-2">
+            <div class="form-group"><label class="form-label">তারিখ</label><input type="date" id="dDate" class="form-control" required></div>
+            <div class="form-group"><label class="form-label">ধরন</label>
+              <select id="dType" class="form-control" onchange="updateCatOptions()">
+                <option value="ব্যয়">ব্যয় (Expense)</option>
+                <option value="আয়">আয় (Income)</option>
+                <option value="লোন নিলাম">লোন নিলাম (Loan Taken)</option>
+                <option value="লোন পরিশোধ">লোন পরিশোধ (Loan Repaid)</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
+              <label class="form-label" id="catLbl" style="margin:0">ক্যাটাগরি</label>
+              <button type="button" onclick="openCatModal()" style="background:#e0f2fe;color:#0369a1;border:none;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer">+ ক্যাটাগরি এডিট / যোগ</button>
+            </div>
+            <select id="dCat" class="form-control" onchange="toggleBikeExtra()"></select>
+          </div>
+
+          <div id="bikeExtraBox" class="hidden" style="background:#f0f9ff;padding:10px;border-radius:8px;margin-bottom:10px;border:1px solid #bae6fd">
+            <div style="font-size:11px;font-weight:700;color:#0369a1;margin-bottom:6px">▸ বাইকের তথ্য (অটো বাইক অ্যাপে যোগ হবে)</div>
+            <div class="grid-2" style="margin-bottom:0">
+              <div class="form-group" style="margin-bottom:0"><label class="form-label">বর্তমান মিটার (Odo Km)</label><input type="number" id="dOdo" class="form-control" placeholder="যেমন: 12500"></div>
+              <div class="form-group" id="dLiterBox" style="margin-bottom:0"><label class="form-label">তেল (লিটার)</label><input type="number" step="0.01" id="dLiter" class="form-control" placeholder="যেমন: 2.5"></div>
+            </div>
+          </div>
+
+          <div class="form-group"><label class="form-label">বিবরণ (ঐচ্ছিক)</label><input type="text" id="dDesc" class="form-control" placeholder="না লিখলেও চলবে..."></div>
+          <div class="form-group"><label class="form-label">টাকার পরিমাণ (৳)</label><input type="number" id="dAmt" class="form-control" placeholder="0" required></div>
+          <button type="button" id="dCancelBtn" class="btn btn-sec hidden" onclick="resetDailyForm()">বাতিল</button>
+          <button type="submit" id="dSubBtn" class="btn btn-amber">হিসাব সেভ করুন</button>
+        </form>
+      </div>
+      <div id="dailyList"></div>
+    </div>
+
+    <!-- TAB 2: BIKE FUEL SUMMARY & ENTRY -->
+    <div id="tabBike" class="tab-sec hidden">
+      <div class="grid-3">
+        <div class="stat-card bg-slate"><div class="stat-lbl">মোট দূরত্ব</div><div class="stat-val" id="bDist">0 km</div></div>
+        <div class="stat-card bg-blue"><div class="stat-lbl">গড় মাইলেজ</div><div class="stat-val" id="bAvg">0 km/L</div></div>
+        <div class="stat-card bg-amber"><div class="stat-lbl">কিমি প্রতি খরচ</div><div class="stat-val" id="bCpk">৳ 0</div></div>
+      </div>
+      <div class="grid-2">
+        <div class="stat-card bg-green"><div class="stat-lbl">মোট তেল (লিটার)</div><div class="stat-val" id="bFuel">0.00 L</div></div>
+        <div class="stat-card bg-red"><div class="stat-lbl">মোট তেলের খরচ</div><div class="stat-val" id="bCost">৳ 0</div></div>
+      </div>
+
+      <div class="card">
+        <div style="font-weight:700;margin-bottom:8px" id="fFormTitle">▸ সরাসরি ফুয়েল এন্ট্রি (দৈনিক ব্যয়েও যোগ হবে)</div>
+        <form id="fuelForm">
+          <input type="hidden" id="fEditId">
+          <div class="grid-2">
+            <div class="form-group"><label class="form-label">তারিখ</label><input type="date" id="fDate" class="form-control" required></div>
+            <div class="form-group"><label class="form-label">মিটার (Odo Km)</label><input type="number" id="fOdo" class="form-control" required></div>
+          </div>
+          <div class="grid-2">
+            <div class="form-group"><label class="form-label">টাকা (৳)</label><input type="number" id="fTaka" class="form-control" required></div>
+            <div class="form-group"><label class="form-label">লিটার</label><input type="number" step="0.01" id="fLiter" class="form-control" required></div>
+          </div>
+          <button type="button" id="fCancelBtn" class="btn btn-sec hidden" onclick="resetFuelForm()">বাতিল</button>
+          <button type="submit" id="fBtn" class="btn">ফুয়েল সেভ করুন</button>
+        </form>
+      </div>
+      <div id="fuelList"></div>
+    </div>
+
+    <!-- TAB 3: BIKE MAINTENANCE -->
+    <div id="tabMaint" class="tab-sec hidden">
+      <div class="stat-card bg-red" style="margin-bottom:12px"><div class="stat-lbl">মোট মেইনটেন্যান্স খরচ</div><div class="stat-val" id="mTotal">৳ 0</div></div>
+      <div class="card">
+        <div style="font-weight:700;margin-bottom:8px" id="mFormTitle">▸ মেইনটেন্যান্স এন্ট্রি (দৈনিক ব্যয়েও যোগ হবে)</div>
+        <form id="maintForm">
+          <input type="hidden" id="mEditId">
+          <div class="grid-2">
+            <div class="form-group"><label class="form-label">তারিখ</label><input type="date" id="mDate" class="form-control" required></div>
+            <div class="form-group"><label class="form-label">মিটার (Km)</label><input type="number" id="mOdo" class="form-control"></div>
+          </div>
+          <div class="form-group"><label class="form-label">পার্টস / কাজের বিবরণ</label><input type="text" id="mItem" class="form-control" placeholder="যেমন: ইঞ্জিন অয়েল পরিবর্তন" required></div>
+          <div class="form-group"><label class="form-label">খরচ (৳)</label><input type="number" id="mCost" class="form-control" required></div>
+          <button type="button" id="mCancelBtn" class="btn btn-sec hidden" onclick="resetMaintForm()">বাতিল</button>
+          <button type="submit" id="mBtn" class="btn">মেইনটেন্যান্স সেভ করুন</button>
+        </form>
+      </div>
+      <div id="maintList"></div>
+    </div>
+
+    <!-- TAB 4: REPORT & LOAN SUMMARY -->
+    <div id="tabReport" class="tab-sec hidden">
+      <div class="card" style="border-left:5px solid #7c3aed">
+        <div style="font-weight:700;margin-bottom:8px;color:#5b21b6">▸ লোন / ধার হিসাব (ব্যক্তি অনুযায়ী)</div>
+        <div class="grid-3" style="margin-bottom:8px">
+          <div class="stat-card" style="background:#7c3aed"><div class="stat-lbl">মোট নিলাম</div><div class="stat-val" id="lTaken">৳ ০</div></div>
+          <div class="stat-card bg-green"><div class="stat-lbl">পরিশোধ</div><div class="stat-val" id="lRepaid">৳ ০</div></div>
+          <div class="stat-card bg-red"><div class="stat-lbl">মোট বাকি</div><div class="stat-val" id="lDue">৳ ০</div></div>
+        </div>
+        <div id="personLoanCards"></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <h4>▸ ক্যাটাগরি অনুযায়ী রিপোর্ট</h4>
+          <button onclick="window.print()" class="btn-dark no-print" style="border:none;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:700">PDF / Print</button>
+        </div>
+        <div class="no-print">
+          <div class="form-group"><label class="form-label">ক্যাটাগরি নির্বাচন করুন</label>
+            <select id="repCatFilter" class="form-control" onchange="renderCatReport()"></select>
+          </div>
+          <div class="grid-2">
+            <div class="form-group"><label class="form-label">শুরুর তারিখ</label><input type="date" id="repStart" class="form-control" onchange="renderCatReport()"></div>
+            <div class="form-group"><label class="form-label">শেষ তারিখ</label><input type="date" id="repEnd" class="form-control" onchange="renderCatReport()"></div>
+          </div>
+        </div>
+        <div id="catRepSummary" style="font-size:12px;font-weight:700;margin-bottom:8px;color:#0284c7"></div>
+        <table class="tbl">
+          <thead><tr><th>তারিখ</th><th>ক্যাটাগরি</th><th>বিবরণ</th><th style="text-align:right">টাকা</th></tr></thead>
+          <tbody id="catRepBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card no-print">
+        <h4 style="margin-bottom:10px">▸ মাসিক বাইক খরচ রিপোর্ট</h4>
+        <table class="tbl">
+          <thead><tr><th>মাস</th><th>তেল (L)</th><th>তেল খরচ</th><th>সার্ভিসিং</th><th>মোট</th></tr></thead>
+          <tbody id="repBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- CATEGORY MANAGER MODAL -->
+  <div id="catModal" class="hidden" style="position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.6);z-index:999;display:flex;align-items:center;justify-content:center;padding:15px">
+    <div style="background:#fff;border-radius:12px;width:100%;max-width:380px;padding:16px;max-height:80vh;overflow-y:auto">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:8px;margin-bottom:10px">
+        <h4 id="catModalTitle">ক্যাটাগরি যোগ / এডিট</h4>
+        <button onclick="closeCatModal()" style="background:#fee2e2;color:#b91c1c;border:none;padding:4px 8px;border-radius:4px;font-weight:700">✕</button>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:12px">
+        <input type="text" id="newCatInput" class="form-control" placeholder="নতুন নাম লিখুন...">
+        <button onclick="addNewCat()" class="btn" style="width:auto;padding:0 14px">যোগ</button>
+      </div>
+      <div id="catManageList"></div>
+    </div>
+  </div>
+
+  <!-- BACKUP, RESTORE & PIN MODAL -->
+  <div id="backupModal" class="hidden" style="position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.6);z-index:999;display:flex;align-items:center;justify-content:center;padding:15px">
+    <div style="background:#fff;border-radius:12px;width:100%;max-width:380px;padding:16px;max-height:85vh;overflow-y:auto">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:8px;margin-bottom:12px">
+        <h4>⚙ ব্যাকআপ ও সেটিংস</h4>
+        <button onclick="closeBackupModal()" style="background:#fee2e2;color:#b91c1c;border:none;padding:4px 8px;border-radius:4px;font-weight:700">✕</button>
+      </div>
+      <div class="form-group">
+        <label class="form-label">১. Excel ফাইল ডাউনলোড (CSV)</label>
+        <button onclick="exportCSV()" class="btn" style="background:#16a34a">Excel (.csv) ডাউনলোড করুন</button>
+      </div>
+      <div class="form-group">
+        <label class="form-label">২. সম্পূর্ণ ব্যাকআপ ফাইল সেভ (ফোন বদলানোর জন্য)</label>
+        <button onclick="downloadBackupJSON()" class="btn">ব্যাকআপ ফাইল ডাউনলোড (.json)</button>
+      </div>
+      <div class="form-group">
+        <label class="form-label">৩. আগের ব্যাকআপ ফাইল রিস্টোর করুন</label>
+        <input type="file" id="restoreFileIn" accept=".json" class="form-control" onchange="restoreBackupJSON(event)">
+      </div>
+      <div class="form-group" style="border-top:1px solid #e2e8f0;padding-top:10px">
+        <label class="form-label">৪. লক পিন পরিবর্তন করুন</label>
+        <div style="display:flex;gap:6px">
+          <input type="text" id="newPinInput" class="form-control" placeholder="নতুন ৪ সংখ্যার পিন">
+          <button onclick="changeAppPin()" class="btn btn-amber" style="width:auto;padding:0 14px">সেভ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-nav no-print">
+    <button class="nav-btn active" id="navDaily" onclick="goTab('Daily')"><span class="nav-ico">৳</span>আয়-ব্যয়</button>
+    <button class="nav-btn" id="navBike" onclick="goTab('Bike')"><span class="nav-ico">▲</span>বাইক ফুয়েল</button>
+    <button class="nav-btn" id="navMaint" onclick="goTab('Maint')"><span class="nav-ico">⚙</span>সার্ভিসিং</button>
+    <button class="nav-btn" id="navReport" onclick="goTab('Report')"><span class="nav-ico">☰</span>রিপোর্ট</button>
+  </div>
+</div>
+<script>
+const DB_KEY = "playstore_hisab_db_v1";
+let db = JSON.parse(localStorage.getItem(DB_KEY) || "null") || {
+  pin: "1234",
+  daily: [],
+  fuel: [],
+  maint: [],
+  cats: {
+    "ব্যয়": ["বাজার ও খাবার", "বাসা ভাড়া ও বিল", "মোবাইল ও ইন্টারনেট", "যাতায়াত", "চিকিৎসা ও ওষুধ", "ব্যক্তিগত ও অন্যান্য"],
+    "আয়": ["বেতন (Salary)", "বোনাস / ওভারটাইম", "বাড়ি থেকে প্রাপ্ত / হাতখরচ", "অন্যান্য আয়"],
+    "লোন": ["রহিম ভাই", "সুমন ভাই", "অন্যান্য ব্যক্তি"]
+  }
+};
+
+function saveDB() {
+  localStorage.setItem(DB_KEY, JSON.stringify(db));
+  renderAll();
+}
+
+function formatBanglaDate(iso) {
+  const m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const p = String(iso).split('-');
+  return p.length === 3 ? `${p[2]}-${m[Number(p[1])-1]}-${p[0]}` : iso;
+}
+
+['dDate','fDate','mDate'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.valueAsDate = new Date();
+});
+
+window.onload = function() {
+  updateCatOptions();
+  updateReportCatFilter();
+  if (sessionStorage.getItem('ps_unlocked') === '1') openApp();
+};
+
+document.getElementById('pinForm').onsubmit = function(e) {
+  e.preventDefault();
+  const pin = document.getElementById('pinIn').value;
+  if (pin === String(db.pin || "1234")) {
+    sessionStorage.setItem('ps_unlocked', '1');
+    openApp();
+  } else {
+    document.getElementById('pinErr').style.display = 'block';
+  }
+};
+
+function openApp() {
+  document.getElementById('pinScreen').classList.add('hidden');
+  document.getElementById('appBox').classList.remove('hidden');
+  renderAll();
+}
+
+function lockApp() {
+  sessionStorage.removeItem('ps_unlocked');
+  location.reload();
+}
+
+function goTab(t) {
+  document.querySelectorAll('.tab-sec').forEach(el => el.classList.add('hidden'));
+  document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab' + t).classList.remove('hidden');
+  document.getElementById('nav' + t).classList.add('active');
+  if (t === 'Report') renderCatReport();
+}
+
+function getCatGroup(type) {
+  return (type === 'লোন নিলাম' || type === 'লোন পরিশোধ') ? 'লোন' : type;
+}
+
+function updateCatOptions() {
+  const type = document.getElementById('dType').value;
+  const cat = document.getElementById('dCat');
+  const lbl = document.getElementById('catLbl');
+  const isLoan = (type === 'লোন নিলাম' || type === 'লোন পরিশোধ');
+  lbl.innerText = isLoan ? 'ব্যক্তির নাম (Loan Person)' : 'ক্যাটাগরি';
+
+  let opts = "";
+  if (type === 'ব্যয়') {
+    opts += `<option value="Bike Fuel">Bike Fuel (বাইক তেল)</option>`;
+    opts += `<option value="Bike Maintenance">Bike Maintenance (বাইক সার্ভিসিং)</option>`;
+  }
+  const grp = getCatGroup(type);
+  (db.cats[grp] || []).forEach(c => {
+    opts += `<option value="${c}">${c}</option>`;
+  });
+  cat.innerHTML = opts;
+  toggleBikeExtra();
+}
+
+function updateReportCatFilter() {
+  const repSel = document.getElementById('repCatFilter');
+  const cur = repSel.value;
+  let opts = `<option value="ALL">সকল ক্যাটাগরি (All)</option>
+              <option value="Bike Fuel">Bike Fuel (বাইক তেল)</option>
+              <option value="Bike Maintenance">Bike Maintenance (বাইক সার্ভিসিং)</option>`;
+  [...(db.cats["ব্যয়"] || []), ...(db.cats["আয়"] || []), ...(db.cats["লোন"] || [])].forEach(c => {
+    opts += `<option value="${c}">${c}</option>`;
+  });
+  repSel.innerHTML = opts;
+  if (cur) repSel.value = cur;
+}
+
+function toggleBikeExtra() {
+  const type = document.getElementById('dType').value;
+  const cat = document.getElementById('dCat').value;
+  const box = document.getElementById('bikeExtraBox');
+  const litBox = document.getElementById('dLiterBox');
+  const odoIn = document.getElementById('dOdo');
+  const litIn = document.getElementById('dLiter');
+  const isEdit = Boolean(document.getElementById('dEditId').value);
+
+  if (!isEdit && type === 'ব্যয়' && cat === 'Bike Fuel') {
+    box.classList.remove('hidden');
+    litBox.classList.remove('hidden');
+    odoIn.required = true;
+    litIn.required = true;
+  } else if (!isEdit && type === 'ব্যয়' && cat === 'Bike Maintenance') {
+    box.classList.remove('hidden');
+    litBox.classList.add('hidden');
+    odoIn.required = false;
+    litIn.required = false;
+  } else {
+    box.classList.add('hidden');
+    odoIn.required = false;
+    litIn.required = false;
+  }
+}
+
+// --- DAILY ENTRY CRUD & TWO-WAY SYNC ---
+document.getElementById('dailyForm').onsubmit = function(e) {
+  e.preventDefault();
+  const editId = document.getElementById('dEditId').value;
+  const isoDate = document.getElementById('dDate').value;
+  const type = document.getElementById('dType').value;
+  const category = document.getElementById('dCat').value;
+  const odo = Number(document.getElementById('dOdo').value) || 0;
+  const liter = Number(document.getElementById('dLiter').value) || 0;
+  let desc = document.getElementById('dDesc').value.trim() || category;
+  const amount = Number(document.getElementById('dAmt').value) || 0;
+
+  if (editId) {
+    const idx = db.daily.findIndex(x => x.id === editId);
+    if (idx > -1) {
+      const old = db.daily[idx];
+      db.daily[idx] = { ...old, isoDate, date: formatBanglaDate(isoDate), type, category, description: desc, amount };
+      if (old.linkedId) {
+        const fIdx = db.fuel.findIndex(f => f.id === old.linkedId);
+        if (fIdx > -1) { db.fuel[fIdx].isoDate = isoDate; db.fuel[fIdx].date = formatBanglaDate(isoDate); db.fuel[fIdx].taka = amount; }
+        const mIdx = db.maint.findIndex(m => m.id === old.linkedId);
+        if (mIdx > -1) { db.maint[mIdx].isoDate = isoDate; db.maint[mIdx].date = formatBanglaDate(isoDate); db.maint[mIdx].item = desc; db.maint[mIdx].cost = amount; }
+      }
+    }
+  } else {
+    const dId = 'D-' + Date.now();
+    let linkedId = null;
+    if (type === 'ব্যয়' && category === 'Bike Fuel') {
+      linkedId = 'F-' + (Date.now() + 1);
+      desc = `${desc} (${liter}L, Odo: ${odo})`;
+      db.fuel.push({ id: linkedId, linkedId: dId, isoDate, date: formatBanglaDate(isoDate), odo, taka: amount, liter });
+    } else if (type === 'ব্যয়' && category === 'Bike Maintenance') {
+      linkedId = 'M-' + (Date.now() + 1);
+      db.maint.push({ id: linkedId, linkedId: dId, isoDate, date: formatBanglaDate(isoDate), item: desc, odo: odo || '', cost: amount });
+    }
+    db.daily.push({ id: dId, linkedId, isoDate, date: formatBanglaDate(isoDate), type, category, description: desc, amount });
+  }
+  saveDB();
+  resetDailyForm();
+};
+
+function editDaily(id) {
+  const item = db.daily.find(x => x.id === id);
+  if (!item) return;
+  document.getElementById('dEditId').value = item.id;
+  document.getElementById('dDate').value = item.isoDate;
+  document.getElementById('dType').value = item.type;
+  updateCatOptions();
+  document.getElementById('dCat').value = item.category;
+  toggleBikeExtra();
+  document.getElementById('dDesc').value = item.description;
+  document.getElementById('dAmt').value = item.amount;
+  document.getElementById('dFormTitle').innerText = '✎ হিসাব এডিট করুন';
+  document.getElementById('dSubBtn').innerText = 'আপডেট করুন';
+  document.getElementById('dCancelBtn').classList.remove('hidden');
+  window.scrollTo(0, 0);
+}
+
+function resetDailyForm() {
+  document.getElementById('dailyForm').reset();
+  document.getElementById('dEditId').value = '';
+  document.getElementById('dDate').valueAsDate = new Date();
+  updateCatOptions();
+  document.getElementById('dFormTitle').innerText = '+ দৈনিক আয় / ব্যয় যোগ করুন';
+  document.getElementById('dSubBtn').innerText = 'হিসাব সেভ করুন';
+  document.getElementById('dCancelBtn').classList.add('hidden');
+}
+
+// --- FUEL CRUD & SYNC ---
+document.getElementById('fuelForm').onsubmit = function(e) {
+  e.preventDefault();
+  const editId = document.getElementById('fEditId').value;
+  const isoDate = document.getElementById('fDate').value;
+  const odo = Number(document.getElementById('fOdo').value) || 0;
+  const taka = Number(document.getElementById('fTaka').value) || 0;
+  const liter = Number(document.getElementById('fLiter').value) || 0;
+
+  if (editId) {
+    const idx = db.fuel.findIndex(x => x.id === editId);
+    if (idx > -1) {
+      const old = db.fuel[idx];
+      db.fuel[idx] = { ...old, isoDate, date: formatBanglaDate(isoDate), odo, taka, liter };
+      if (old.linkedId) {
+        const dIdx = db.daily.findIndex(d => d.id === old.linkedId);
+        if (dIdx > -1) {
+          db.daily[dIdx].isoDate = isoDate;
+          db.daily[dIdx].date = formatBanglaDate(isoDate);
+          db.daily[dIdx].description = `Fuel (${liter}L, Odo: ${odo})`;
+          db.daily[dIdx].amount = taka;
+        }
+      }
+    }
+  } else {
+    const fId = 'F-' + Date.now();
+    const dId = 'D-' + (Date.now() + 1);
+    db.fuel.push({ id: fId, linkedId: dId, isoDate, date: formatBanglaDate(isoDate), odo, taka, liter });
+    db.daily.push({ id: dId, linkedId: fId, isoDate, date: formatBanglaDate(isoDate), type: 'ব্যয়', category: 'Bike Fuel', description: `Fuel (${liter}L, Odo: ${odo})`, amount: taka });
+  }
+  saveDB();
+  resetFuelForm();
+};
+
+function editFuel(id) {
+  const item = db.fuel.find(x => x.id === id);
+  if (!item) return;
+  document.getElementById('fEditId').value = item.id;
+  document.getElementById('fDate').value = item.isoDate;
+  document.getElementById('fOdo').value = item.odo;
+  document.getElementById('fTaka').value = item.taka;
+  document.getElementById('fLiter').value = item.liter;
+  document.getElementById('fFormTitle').innerText = '✎ ফুয়েল এন্ট্রি এডিট করুন';
+  document.getElementById('fBtn').innerText = 'আপডেট করুন';
+  document.getElementById('fCancelBtn').classList.remove('hidden');
+  window.scrollTo(0, 0);
+}
+
+function resetFuelForm() {
+  document.getElementById('fuelForm').reset();
+  document.getElementById('fEditId').value = '';
+  document.getElementById('fDate').valueAsDate = new Date();
+  document.getElementById('fFormTitle').innerText = '▸ সরাসরি ফুয়েল এন্ট্রি (দৈনিক ব্যয়েও যোগ হবে)';
+  document.getElementById('fBtn').innerText = 'ফুয়েল সেভ করুন';
+  document.getElementById('fCancelBtn').classList.add('hidden');
+}
+// --- MAINTENANCE CRUD & SYNC ---
+document.getElementById('maintForm').onsubmit = function(e) {
+  e.preventDefault();
+  const editId = document.getElementById('mEditId').value;
+  const isoDate = document.getElementById('mDate').value;
+  const odo = document.getElementById('mOdo').value;
+  const item = document.getElementById('mItem').value.trim();
+  const cost = Number(document.getElementById('mCost').value) || 0;
+
+  if (editId) {
+    const idx = db.maint.findIndex(x => x.id === editId);
+    if (idx > -1) {
+      const old = db.maint[idx];
+      db.maint[idx] = { ...old, isoDate, date: formatBanglaDate(isoDate), odo, item, cost };
+      if (old.linkedId) {
+        const dIdx = db.daily.findIndex(d => d.id === old.linkedId);
+        if (dIdx > -1) {
+          db.daily[dIdx].isoDate = isoDate;
+          db.daily[dIdx].date = formatBanglaDate(isoDate);
+          db.daily[dIdx].description = item;
+          db.daily[dIdx].amount = cost;
+        }
+      }
+    }
+  } else {
+    const mId = 'M-' + Date.now();
+    const dId = 'D-' + (Date.now() + 1);
+    db.maint.push({ id: mId, linkedId: dId, isoDate, date: formatBanglaDate(isoDate), odo, item, cost });
+    db.daily.push({ id: dId, linkedId: mId, isoDate, date: formatBanglaDate(isoDate), type: 'ব্যয়', category: 'Bike Maintenance', description: item, amount: cost });
+  }
+  saveDB();
+  resetMaintForm();
+};
+
+function editMaint(id) {
+  const item = db.maint.find(x => x.id === id);
+  if (!item) return;
+  document.getElementById('mEditId').value = item.id;
+  document.getElementById('mDate').value = item.isoDate;
+  document.getElementById('mOdo').value = item.odo;
+  document.getElementById('mItem').value = item.item;
+  document.getElementById('mCost').value = item.cost;
+  document.getElementById('mFormTitle').innerText = '✎ সার্ভিসিং এন্ট্রি এডিট করুন';
+  document.getElementById('mBtn').innerText = 'আপডেট করুন';
+  document.getElementById('mCancelBtn').classList.remove('hidden');
+  window.scrollTo(0, 0);
+}
+
+function resetMaintForm() {
+  document.getElementById('maintForm').reset();
+  document.getElementById('mEditId').value = '';
+  document.getElementById('mDate').valueAsDate = new Date();
+  document.getElementById('mFormTitle').innerText = '▸ মেইনটেন্যান্স এন্ট্রি (দৈনিক ব্যয়েও যোগ হবে)';
+  document.getElementById('mBtn').innerText = 'মেইনটেন্যান্স সেভ করুন';
+  document.getElementById('mCancelBtn').classList.add('hidden');
+}
+
+function delItem(type, id) {
+  if (!confirm('মুছে ফেলবেন?')) return;
+  if (type === 'daily') {
+    const target = db.daily.find(x => x.id === id);
+    db.daily = db.daily.filter(x => x.id !== id);
+    if (target && target.linkedId) {
+      db.fuel = db.fuel.filter(x => x.id !== target.linkedId);
+      db.maint = db.maint.filter(x => x.id !== target.linkedId);
+    }
+  } else if (type === 'fuel') {
+    const target = db.fuel.find(x => x.id === id);
+    db.fuel = db.fuel.filter(x => x.id !== id);
+    if (target && target.linkedId) db.daily = db.daily.filter(x => x.id !== target.linkedId);
+  } else if (type === 'maint') {
+    const target = db.maint.find(x => x.id === id);
+    db.maint = db.maint.filter(x => x.id !== id);
+    if (target && target.linkedId) db.daily = db.daily.filter(x => x.id !== target.linkedId);
+  }
+  saveDB();
+}
+
+// --- CATEGORY MANAGER ---
+function openCatModal() {
+  const grp = getCatGroup(document.getElementById('dType').value);
+  document.getElementById('catModalTitle').innerText = grp === 'লোন' ? 'লোন ব্যক্তির নাম যোগ / এডিট' : `${grp}-এর ক্যাটাগরি ম্যানেজ করুন`;
+  renderCatManageList();
+  document.getElementById('catModal').classList.remove('hidden');
+}
+function closeCatModal() { document.getElementById('catModal').classList.add('hidden'); }
+
+function renderCatManageList() {
+  const grp = getCatGroup(document.getElementById('dType').value);
+  const list = db.cats[grp] || [];
+  const usedCats = new Set(db.daily.map(x => x.category));
+  document.getElementById('catManageList').innerHTML = list.map((c, idx) => {
+    const isUsed = usedCats.has(c);
+    const delAction = isUsed
+      ? `<span style="font-size:10px;color:#64748b;background:#f1f5f9;padding:3px 6px;border-radius:4px;font-weight:700">ব্যবহৃত</span>`
+      : `<button onclick="removeCat(${idx})" style="background:#fee2e2;color:#b91c1c;border:none;padding:3px 7px;border-radius:4px;font-size:11px;font-weight:700">Del</button>`;
+    return `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;border-bottom:1px solid #f1f5f9">
+      <span style="font-size:13px;font-weight:700">${c}</span>
+      <div><button onclick="renameCat(${idx})" style="background:#e0f2fe;color:#0369a1;border:none;padding:3px 7px;border-radius:4px;font-size:11px;font-weight:700;margin-right:4px">Edit</button>${delAction}</div>
+    </div>`;
+  }).join('');
+}
+
+function addNewCat() {
+  const grp = getCatGroup(document.getElementById('dType').value);
+  const val = document.getElementById('newCatInput').value.trim();
+  if (val && !db.cats[grp].includes(val)) {
+    db.cats[grp].push(val);
+    saveDB();
+    updateCatOptions();
+    updateReportCatFilter();
+    renderCatManageList();
+  }
+  document.getElementById('newCatInput').value = '';
+}
+
+function renameCat(idx) {
+  const grp = getCatGroup(document.getElementById('dType').value);
+  const oldName = db.cats[grp][idx];
+  const newName = prompt("নতুন নাম লিখুন:", oldName);
+  if (newName && newName.trim() && newName.trim() !== oldName) {
+    const clean = newName.trim();
+    db.cats[grp][idx] = clean;
+    db.daily.forEach(d => { if (d.category === oldName) d.category = clean; });
+    saveDB();
+    updateCatOptions();
+    updateReportCatFilter();
+    renderCatManageList();
+  }
+}
+
+function removeCat(idx) {
+  const grp = getCatGroup(document.getElementById('dType').value);
+  if (!confirm(`"${db.cats[grp][idx]}" মুছে ফেলবেন?`)) return;
+  db.cats[grp].splice(idx, 1);
+  saveDB();
+  updateCatOptions();
+  updateReportCatFilter();
+  renderCatManageList();
+}
+
+// --- BACKUP, RESTORE & CSV ---
+function openBackupModal() { document.getElementById('backupModal').classList.remove('hidden'); }
+function closeBackupModal() { document.getElementById('backupModal').classList.add('hidden'); }
+
+function downloadBackupJSON() {
+  const blob = new Blob([JSON.stringify(db, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `DailyHisab_Backup_${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+}
+
+function restoreBackupJSON(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (parsed && Array.isArray(parsed.daily)) {
+        db = parsed;
+        saveDB();
+        updateCatOptions();
+        updateReportCatFilter();
+        alert("ব্যাকআপ সফলভাবে রিস্টোর হয়েছে!");
+        closeBackupModal();
+      } else alert("সঠিক ব্যাকআপ ফাইল নয়!");
+    } catch (err) { alert("ফাইল পড়া যায়নি!"); }
+  };
+  reader.readAsText(file);
+}
+
+function exportCSV() {
+  let csv = "\uFEFFDate,Type,Category,Description,Amount\n";
+  db.daily.forEach(x => {
+    csv += `"${x.date}","${x.type}","${x.category}","${x.description.replace(/"/g,'""')}",${x.amount}\n`;
+  });
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `DailyHisab_Report_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+}
+
+function changeAppPin() {
+  const np = document.getElementById('newPinInput').value.trim();
+  if (np.length >= 4) {
+    db.pin = np;
+    saveDB();
+    alert("নতুন পিন সেভ হয়েছে!");
+    document.getElementById('newPinInput').value = '';
+    closeBackupModal();
+  } else alert("কমপক্ষে ৪ সংখ্যার পিন দিন!");
+}
+
+// --- REPORTS & RENDER ---
+function renderCatReport() {
+  const cat = document.getElementById('repCatFilter').value;
+  const sDate = document.getElementById('repStart').value;
+  const eDate = document.getElementById('repEnd').value;
+  const sortedDaily = [...db.daily].sort((a, b) => b.isoDate.localeCompare(a.isoDate));
+
+  const list = sortedDaily.filter(x => {
+    const mCat = (cat === 'ALL' || x.category === cat);
+    const mStart = (!sDate || x.isoDate >= sDate);
+    const mEnd = (!eDate || x.isoDate <= eDate);
+    return mCat && mStart && mEnd;
+  });
+
+  let sumIn = 0, sumOut = 0;
+  document.getElementById('catRepBody').innerHTML = list.map(x => {
+    const isExp = (x.type === 'ব্যয়' || x.type === 'লোন পরিশোধ');
+    if (isExp) sumOut += x.amount; else sumIn += x.amount;
+    return `<tr><td>${x.date}</td><td>${x.category}</td><td>${x.description}</td><td style="text-align:right;font-weight:700;color:${isExp?'#dc2626':'#16a34a'}">${isExp?'-':'+'}৳${x.amount.toLocaleString()}</td></tr>`;
+  }).join('');
+  document.getElementById('catRepSummary').innerText = `মোট এন্ট্রি: ${list.length}টি | মোট আয়/লোন: ৳${sumIn.toLocaleString()} | মোট ব্যয়/পরিশোধ: ৳${sumOut.toLocaleString()}`;
+}
+
+function renderAll() {
+  let sumInc = 0, sumExp = 0, lTaken = 0, lRepaid = 0;
+  const pLoanMap = {};
+  const sortedDaily = [...db.daily].sort((a, b) => b.isoDate.localeCompare(a.isoDate));
+
+  sortedDaily.forEach(x => {
+    if (x.type === 'আয়' || x.type === 'লোন নিলাম') sumInc += x.amount; else sumExp += x.amount;
+    if (x.type === 'লোন নিলাম') {
+      lTaken += x.amount;
+      if (!pLoanMap[x.category]) pLoanMap[x.category] = { t: 0, r: 0 };
+      pLoanMap[x.category].t += x.amount;
+    } else if (x.type === 'লোন পরিশোধ') {
+      lRepaid += x.amount;
+      if (!pLoanMap[x.category]) pLoanMap[x.category] = { t: 0, r: 0 };
+      pLoanMap[x.category].r += x.amount;
+    }
+  });
+
+  document.getElementById('dInc').innerText = '৳ ' + sumInc.toLocaleString();
+  document.getElementById('dExp').innerText = '৳ ' + sumExp.toLocaleString();
+  document.getElementById('dBal').innerText = '৳ ' + (sumInc - sumExp).toLocaleString();
+
+  document.getElementById('lTaken').innerText = '৳ ' + lTaken.toLocaleString();
+  document.getElementById('lRepaid').innerText = '৳ ' + lRepaid.toLocaleString();
+  document.getElementById('lDue').innerText = '৳ ' + (lTaken - lRepaid).toLocaleString();
+  document.getElementById('personLoanCards').innerHTML = Object.keys(pLoanMap).map(p => {
+    const due = pLoanMap[p].t - pLoanMap[p].r;
+    return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;background:#f8fafc;border-radius:6px;margin-top:5px;font-size:12px">
+      <b>▸ ${p}</b><span>নিলাম: ৳${pLoanMap[p].t} | দিলাম: ৳${pLoanMap[p].r} | <b style="color:${due>0?'#dc2626':'#16a34a'}">বাকি: ৳${due}</b></span>
+    </div>`;
+  }).join('');
+
+  document.getElementById('dailyList').innerHTML = sortedDaily.map(x => {
+    const isExp = (x.type === 'ব্যয়' || x.type === 'লোন পরিশোধ');
+    return `<div class="item-row ${isExp ? 'exp' : ''}">
+      <div><span class="badge">${x.category} (${x.type})</span><div style="font-weight:700;font-size:14px;margin:2px 0">${x.description}</div><div style="font-size:11px;color:#64748b">${x.date}</div></div>
+      <div style="text-align:right"><div style="font-weight:800;color:${isExp ? '#dc2626' : '#16a34a'}">${isExp ? '-' : '+'} ৳${x.amount.toLocaleString()}</div>
+      <div><button class="act-btn edit-btn" onclick="editDaily('${x.id}')">Edit</button><button class="act-btn del-btn" onclick="delItem('daily','${x.id}')">Del</button></div></div>
+    </div>`;
+  }).join('');
+
+  const ascFuel = [...db.fuel].sort((a, b) => a.isoDate !== b.isoDate ? a.isoDate.localeCompare(b.isoDate) : a.odo - b.odo);
+  let totalFuel = 0, totalCost = 0;
+  const monthMap = {};
+
+  ascFuel.forEach((f, idx) => {
+    totalFuel += f.liter;
+    totalCost += f.taka;
+    if (idx === 0) f.avg = "0.00";
+    else {
+      const dist = f.odo - ascFuel[idx - 1].odo;
+      f.avg = (dist > 0 && f.liter > 0) ? (dist / f.liter).toFixed(2) : "0.00";
+    }
+    const mk = f.date.slice(3);
+    if (!monthMap[mk]) monthMap[mk] = { m: mk, fl: 0, fc: 0, mc: 0 };
+    monthMap[mk].fl += f.liter; monthMap[mk].fc += f.taka;
+  });
+
+  const totalDist = ascFuel.length >= 2 ? (ascFuel[ascFuel.length - 1].odo - ascFuel[0].odo) : 0;
+  const fuelAfterFirst = ascFuel.slice(1).reduce((s, x) => s + x.liter, 0);
+  const overallAvg = (totalDist > 0 && fuelAfterFirst > 0) ? (totalDist / fuelAfterFirst).toFixed(2) : "0.00";
+  const costPerKm = totalDist > 0 ? (totalCost / totalDist).toFixed(2) : "0.00";
+
+  document.getElementById('bDist').innerText = totalDist + ' km';
+  document.getElementById('bAvg').innerText = overallAvg + ' km/L';
+  document.getElementById('bCpk').innerText = '৳ ' + costPerKm;
+  document.getElementById('bFuel').innerText = totalFuel.toFixed(2) + ' L';
+  document.getElementById('bCost').innerText = '৳ ' + totalCost.toLocaleString();
+
+  document.getElementById('fuelList').innerHTML = [...ascFuel].reverse().map(x => `
+    <div class="item-row exp">
+      <div><span class="badge">Odo: ${x.odo} km</span><div style="font-weight:700;font-size:14px;margin:2px 0">${x.liter.toFixed(2)} Liter | Avg: ${x.avg} km/L</div><div style="font-size:11px;color:#64748b">${x.date}</div></div>
+      <div style="text-align:right"><div style="font-weight:800;color:#dc2626">৳ ${x.taka.toLocaleString()}</div>
+      <div><button class="act-btn edit-btn" onclick="editFuel('${x.id}')">Edit</button><button class="act-btn del-btn" onclick="delItem('fuel','${x.id}')">Del</button></div></div>
+    </div>
+  `).join('');
+
+  const sortedMaint = [...db.maint].sort((a, b) => b.isoDate.localeCompare(a.isoDate));
+  let mTotal = 0;
+  sortedMaint.forEach(x => {
+    mTotal += x.cost;
+    const mk = x.date.slice(3);
+    if (!monthMap[mk]) monthMap[mk] = { m: mk, fl: 0, fc: 0, mc: 0 };
+    monthMap[mk].mc += x.cost;
+  });
+  document.getElementById('mTotal').innerText = '৳ ' + mTotal.toLocaleString();
+  document.getElementById('maintList').innerHTML = sortedMaint.map(x => `
+    <div class="item-row exp">
+      <div><span class="badge">Odo: ${x.odo || '-'}</span><div style="font-weight:700;font-size:14px;margin:2px 0">${x.item}</div><div style="font-size:11px;color:#64748b">${x.date}</div></div>
+      <div style="text-align:right"><div style="font-weight:800;color:#dc2626">৳ ${x.cost.toLocaleString()}</div>
+      <div><button class="act-btn edit-btn" onclick="editMaint('${x.id}')">Edit</button><button class="act-btn del-btn" onclick="delItem('maint','${x.id}')">Del</button></div></div>
+    </div>
+  `).join('');
+
+  document.getElementById('repBody').innerHTML = Object.values(monthMap).map(m => `
+    <tr><td>${m.m}</td><td>${m.fl.toFixed(2)}</td><td>৳${m.fc}</td><td>৳${m.mc}</td><td><b>৳${m.fc + m.mc}</b></td></tr>
+  `).join('');
+
+  renderCatReport();
+}
+</script>
+</body>
+</html>
+

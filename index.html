@@ -932,8 +932,8 @@ function connectAndBackupDrive(isManual) {
 }
 
 async function executeDriveUpload(isManual) {
+  const statusEl = document.getElementById("gDriveStatus");
   try {
-    const statusEl = document.getElementById("gDriveStatus");
     if (statusEl) statusEl.innerText = "⏳ Google Drive-এ ব্যাকআপ হচ্ছে...";
 
     const allData = {};
@@ -947,12 +947,16 @@ async function executeDriveUpload(isManual) {
       headers: { Authorization: "Bearer " + gAccessToken }
     });
     const searchJson = await searchRes.json();
-    const existingFile = searchJson.files && searchJson.files[0];
+    if (!searchRes.ok) throw new Error(searchJson.error?.message || "Drive Search Failed");
 
-    const metadata = { name: "daily_amar_hisab_backup.json", parents: existingFile ? undefined : ["appDataFolder"] };
-    const form = new FormData();
-    form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
-    form.append("file", new Blob([fileContent], { type: "application/json" }));
+    const existingFile = searchJson.files && searchJson.files[0];
+    const metadata = { name: "daily_amar_hisab_backup.json" };
+    if (!existingFile) metadata.parents = ["appDataFolder"];
+
+    const boundary = "-------314159265358979323846";
+    const body = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"
+      + JSON.stringify(metadata) + "\r\n--" + boundary + "\r\nContent-Type: application/json\r\n\r\n"
+      + fileContent + "\r\n--" + boundary + "--";
 
     const url = existingFile
       ? G_API_UPLOAD + "/" + existingFile.id + "?uploadType=multipart"
@@ -960,21 +964,24 @@ async function executeDriveUpload(isManual) {
 
     const upRes = await fetch(url, {
       method: existingFile ? "PATCH" : "POST",
-      headers: { Authorization: "Bearer " + gAccessToken },
-      body: form
+      headers: {
+        Authorization: "Bearer " + gAccessToken,
+        "Content-Type": "multipart/related; boundary=" + boundary
+      },
+      body: body
     });
 
-    if (upRes.ok) {
-      const now = new Date().toLocaleString("bn-BD");
-      localStorage.setItem("g_last_backup", now);
-      localStorage.setItem("g_last_auto_date", new Date().toISOString().slice(0, 10));
-      if (statusEl) statusEl.innerText = "✅ শেষ ব্যাকআপ: " + now;
-      if (isManual) alert("✅ আপনার সব হিসাব Google Drive-এ সফলভাবে ব্যাকআপ হয়েছে!");
-    } else if (upRes.status === 401 && gTokenClient) {
-      gTokenClient.requestAccessToken({ prompt: "consent" });
-    }
+    const upJson = await upRes.json();
+    if (!upRes.ok) throw new Error(upJson.error?.message || "Upload Failed");
+
+    const now = new Date().toLocaleString("bn-BD");
+    localStorage.setItem("g_last_backup", now);
+    localStorage.setItem("g_last_auto_date", new Date().toISOString().slice(0, 10));
+    if (statusEl) statusEl.innerText = "✅ শেষ ব্যাকআপ: " + now;
+    if (isManual) alert("✅ আপনার সব হিসাব Google Drive-এ সফলভাবে ব্যাকআপ হয়েছে!");
   } catch (e) {
-    if (isManual) alert("ব্যাকআপ ব্যর্থ হয়েছে, আবার চেষ্টা করুন।");
+    if (statusEl) statusEl.innerText = "❌ ত্রুটি: " + e.message;
+    if (isManual) alert("ব্যাকআপ ব্যর্থ হয়েছে: " + e.message);
   }
 }
 

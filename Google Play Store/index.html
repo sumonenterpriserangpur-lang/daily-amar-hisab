@@ -46,6 +46,7 @@ body{padding-bottom:80px}
 .tbl th{background:#0f172a;color:#fff}
 @media print{.no-print,.bottom-nav{display:none!important}body{padding:0;background:#fff}.card{box-shadow:none;padding:0}}
 </style>
+<script src="https://google.com" async defer></script>
 </head>
 <body>
 
@@ -840,6 +841,167 @@ function renderAll() {
   renderCatReport();
 }
 </script>
+<script>
+// === WHATSAPP-STYLE GOOGLE DRIVE DAILY AUTO BACKUP ===
+const G_CLIENT_ID = "641866914385-t0g7iahel44q4r0tntk9hfg3absq5dq7.apps.googleusercontent.com";
+const G_SCOPE = "https://googleapis.com";
+let gTokenClient = null;
+let gAccessToken = localStorage.getItem("g_drive_token") || "";
+
+window.addEventListener("load", () => {
+  injectDriveUI();
+  setTimeout(initGoogleDriveAuth, 1200);
+});
+
+function injectDriveUI() {
+  const backupModal = document.getElementById("backupModal") || document.querySelector(".modal-content") || document.body;
+  if (document.getElementById("gDriveCard")) return;
+  const card = document.createElement("div");
+  card.id = "gDriveCard";
+  card.className = "no-print";
+  card.style.cssText = "background:#f0fdf4;border:1px solid #86efac;border-radius:12px;padding:12px;margin:10px;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,0.06);";
+  card.innerHTML = `
+    <div style="font-weight:800;font-size:13px;color:#166534;margin-bottom:4px">☁️ Google Drive অটো-ব্যাকআপ (WhatsApp-এর মতো)</div>
+    <div id="gDriveStatus" style="font-size:11px;color:#15803d;margin-bottom:8px">
+      ${localStorage.getItem("g_last_backup") ? "শেষ ব্যাকআপ: " + localStorage.getItem("g_last_backup") : "এখনো Google Drive যুক্ত করা হয়নি"}
+    </div>
+    <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">
+      <button type="button" onclick="connectAndBackupDrive(true)" style="background:#16a34a;color:#fff;border:none;padding:7px 12px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer">🔄 এখনই ব্যাকআপ নিন</button>
+      <button type="button" onclick="restoreFromGoogleDrive()" style="background:#0284c7;color:#fff;border:none;padding:7px 12px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer">📥 Drive থেকে রিস্টোর</button>
+    </div>
+  `;
+  const nav = document.querySelector(".bottom-nav");
+  if (nav && nav.parentNode) nav.parentNode.insertBefore(card, nav);
+}
+
+function initGoogleDriveAuth() {
+  if (!window.google || !google.accounts) return;
+  gTokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: G_CLIENT_ID,
+    scope: G_SCOPE,
+    callback: (resp) => {
+      if (resp && resp.access_token) {
+        gAccessToken = resp.access_token;
+        localStorage.setItem("g_drive_token", gAccessToken);
+        localStorage.setItem("g_drive_linked", "1");
+        if (window._pendingRestore) {
+          window._pendingRestore = false;
+          executeDriveRestore();
+        } else {
+          executeDriveUpload(window._manualBackup || false);
+        }
+      }
+    }
+  });
+
+  // ডেইলি অটো ব্যাকআপ চেক (যদি আগে Gmail যুক্ত করা থাকে)
+  if (localStorage.getItem("g_drive_linked") === "1") {
+    const today = new Date().toISOString().slice(0, 10);
+    if (localStorage.getItem("g_last_auto_date") !== today && navigator.onLine) {
+      window._manualBackup = false;
+      gTokenClient.requestAccessToken({ prompt: "" });
+    }
+  }
+}
+
+function connectAndBackupDrive(isManual) {
+  if (!navigator.onLine) return alert("ইন্টারনেট সংযোগ চালু করুন!");
+  window._manualBackup = isManual;
+  window._pendingRestore = false;
+  if (gTokenClient) {
+    gTokenClient.requestAccessToken({ prompt: localStorage.getItem("g_drive_linked") === "1" ? "" : "consent" });
+  } else {
+    alert("Google সার্ভিস লোড হচ্ছে, ২ সেকেন্ড পর আবার চেষ্টা করুন।");
+  }
+}
+
+async function executeDriveUpload(isManual) {
+  try {
+    const statusEl = document.getElementById("gDriveStatus");
+    if (statusEl) statusEl.innerText = "⏳ Google Drive-এ ব্যাকআপ হচ্ছে...";
+
+    const allData = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k.startsWith("g_")) allData[k] = localStorage.getItem(k);
+    }
+    const fileContent = JSON.stringify(allData);
+
+    const searchRes = await fetch("https://googleapis.com'", {
+      headers: { Authorization: "Bearer " + gAccessToken }
+    });
+    const searchJson = await searchRes.json();
+    const existingFile = searchJson.files && searchJson.files[0];
+
+    const metadata = { name: "daily_amar_hisab_backup.json", parents: existingFile ? undefined : ["appDataFolder"] };
+    const form = new FormData();
+    form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
+    form.append("file", new Blob([fileContent], { type: "application/json" }));
+
+    const url = existingFile
+      ? `https://googleapis.com{existingFile.id}?uploadType=multipart`
+      : "https://googleapis.com";
+
+    const upRes = await fetch(url, {
+      method: existingFile ? "PATCH" : "POST",
+      headers: { Authorization: "Bearer " + gAccessToken },
+      body: form
+    });
+
+    if (upRes.ok) {
+      const now = new Date().toLocaleString("bn-BD");
+      localStorage.setItem("g_last_backup", now);
+      localStorage.setItem("g_last_auto_date", new Date().toISOString().slice(0, 10));
+      if (statusEl) statusEl.innerText = "✅ শেষ ব্যাকআপ: " + now;
+      if (isManual) alert("✅ আপনার সব হিসাব Google Drive-এ সফলভাবে ব্যাকআপ হয়েছে!");
+    } else if (upRes.status === 401 && gTokenClient) {
+      gTokenClient.requestAccessToken({ prompt: "consent" });
+    }
+  } catch (e) {
+    if (isManual) alert("ব্যাকআপ ব্যর্থ হয়েছে, আবার চেষ্টা করুন।");
+  }
+}
+
+function restoreFromGoogleDrive() {
+  if (!navigator.onLine) return alert("ইন্টারনেট সংযোগ চালু করুন!");
+  if (!confirm("Google Drive থেকে আগের ব্যাকআপ রিস্টোর করলে বর্তমান ডাটা আপডেট হবে। আপনি কি নিশ্চিত?")) return;
+  window._pendingRestore = true;
+  if (gTokenClient) gTokenClient.requestAccessToken({ prompt: "" });
+}
+
+async function executeDriveRestore() {
+  try {
+    const searchRes = await fetch("https://googleapis.com'", {
+      headers: { Authorization: "Bearer " + gAccessToken }
+    });
+    const searchJson = await searchRes.json();
+    const file = searchJson.files && searchJson.files[0];
+    if (!file) return alert("❌ এই Google Account-এ কোনো আগের ব্যাকআপ পাওয়া যায়নি!");
+
+    const dlRes = await fetch(`https://googleapis.com{file.id}?alt=media`, {
+      headers: { Authorization: "Bearer " + gAccessToken }
+    });
+    const restoredData = await dlRes.json();
+    Object.keys(restoredData).forEach(k => localStorage.setItem(k, restoredData[k]));
+    alert("✅ Google Drive থেকে সব হিসাব সফলভাবে রিস্টোর হয়েছে! অ্যাপটি রিফ্রেশ হচ্ছে...");
+    location.reload();
+  } catch (e) {
+    alert("রিস্টোর করতে সমস্যা হয়েছে, আবার চেষ্টা করুন।");
+  }
+}
+
+// ডাটা সেভ হওয়ার ৫ সেকেন্ড পর স্বয়ংক্রিয় ব্যাকআপ ট্রিগার
+const _origSetItem = localStorage.setItem.bind(localStorage);
+let _autoSaveTimer = null;
+localStorage.setItem = function(k, v) {
+  _origSetItem(k, v);
+  if (!k.startsWith("g_") && localStorage.getItem("g_drive_linked") === "1" && navigator.onLine) {
+    clearTimeout(_autoSaveTimer);
+    _autoSaveTimer = setTimeout(() => executeDriveUpload(false), 5000);
+  }
+};
+</script>
+
 </body>
 </html>
 

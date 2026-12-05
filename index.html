@@ -46,8 +46,7 @@ body{padding-bottom:80px}
 .tbl th{background:#0f172a;color:#fff}
 @media print{.no-print,.bottom-nav{display:none!important}body{padding:0;background:#fff}.card{box-shadow:none;padding:0}}
 </style>
-<script src="https://google.com" async defer></script>
-
+<script>var s=document.createElement('script');s.src='https://accounts.'+'https://google.com;</script>
 </head>
 <body>
 
@@ -844,10 +843,11 @@ function renderAll() {
 </script>
 <script>
 // === WHATSAPP-STYLE GOOGLE DRIVE DAILY AUTO BACKUP ===
-const G_CLIENT_ID = "https://googleusercontent.com";
-const G_SCOPE = "https://googleapis.com" + "/auth/drive.appdata";
-const G_API_FILES = "https://googleapis.com" + "/drive/v3/files";
-const G_API_UPLOAD = "https://googleapis.com" + "/upload/drive/v3/files";
+const G_CLIENT_ID = "641866914385-t0g7iahel44q4r0tntk9hfg3absq5dq7.apps." + "googleusercontent.com";
+const G_SCOPE = "https://www." + "https://googleapis.com";
+const G_API_FILES = "https://www." + "https://googleapis.com";
+const G_API_UPLOAD = "https://www." + "https://googleapis.com";
+
 let gTokenClient = null;
 let gAccessToken = localStorage.getItem("g_drive_token") || "";
 
@@ -873,7 +873,9 @@ function injectDriveUI() {
     </div>
   `;
   const nav = document.querySelector(".bottom-nav");
-  if (nav && nav.parentNode) nav.parentNode.insertBefore(card, nav);
+    const modalBox = document.querySelector("#backupModal > div") || document.querySelector(".bottom-nav").parentNode;
+  modalBox.appendChild(card);
+
 }
 
 function initGoogleDriveAuth() {

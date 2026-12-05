@@ -259,8 +259,17 @@ body{padding-bottom:80px}
           <button onclick="changeAppPin()" class="btn btn-amber" style="width:auto;padding:0 14px">সেভ</button>
         </div>
       </div>
+      <div id="gDriveCard" class="no-print" style="background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:10px;margin-top:12px;text-align:center;">
+  <div style="font-weight:800;font-size:13px;color:#166534;margin-bottom:4px">☁️ Google Drive অটো-ব্যাকআপ</div>
+  <div id="gDriveStatus" style="font-size:11px;color:#15803d;margin-bottom:8px">এখনো Google Drive যুক্ত করা হয়নি</div>
+  <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">
+    <button type="button" onclick="connectAndBackupDrive(true)" style="background:#16a34a;color:#fff;border:none;padding:7px 12px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer">🔄 এখনই ব্যাকআপ নিন</button>
+    <button type="button" onclick="restoreFromGoogleDrive()" style="background:#0284c7;color:#fff;border:none;padding:7px 12px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer">📥 Drive থেকে রিস্টোর</button>
+  </div>
+</div>
     </div>
   </div>
+
 
   <div class="bottom-nav no-print">
     <button class="nav-btn active" id="navDaily" onclick="goTab('Daily')"><span class="nav-ico">৳</span>আয়-ব্যয়</button>

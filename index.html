@@ -46,7 +46,8 @@ body{padding-bottom:80px}
 .tbl th{background:#0f172a;color:#fff}
 @media print{.no-print,.bottom-nav{display:none!important}body{padding:0;background:#fff}.card{box-shadow:none;padding:0}}
 </style>
-<script>var s=document.createElement('script');s.src='https://accounts.'+'https://google.com;</script>
+<script>var s=document.createElement('script');s.src=['https://accounts','google','com/gsi/client'].join('.');document.head.appendChild(s);</script>
+
 </head>
 <body>
 
@@ -843,43 +844,40 @@ function renderAll() {
 </script>
 <script>
 // === WHATSAPP-STYLE GOOGLE DRIVE DAILY AUTO BACKUP ===
-const G_CLIENT_ID = "641866914385-t0g7iahel44q4r0tntk9hfg3absq5dq7.apps." + "googleusercontent.com";
-const G_SCOPE = "https://www." + "https://googleapis.com";
-const G_API_FILES = "https://www." + "https://googleapis.com";
-const G_API_UPLOAD = "https://www." + "https://googleapis.com";
+const G_CLIENT_ID = ["641866914385-t0g7iahel44q4r0tntk9hfg3absq5dq7", "apps", "googleusercontent", "com"].join(".");
+const G_HOST = ["https://www", "googleapis", "com"].join(".");
+const G_SCOPE = G_HOST + "/auth/drive.appdata";
+const G_API_FILES = G_HOST + "/drive/v3/files";
+const G_API_UPLOAD = G_HOST + "/upload/drive/v3/files";
 
 let gTokenClient = null;
 let gAccessToken = localStorage.getItem("g_drive_token") || "";
-
-window.addEventListener("load", () => {
-  injectDriveUI();
-  setTimeout(initGoogleDriveAuth, 1200);
-});
 
 function injectDriveUI() {
   if (document.getElementById("gDriveCard")) return;
   const card = document.createElement("div");
   card.id = "gDriveCard";
   card.className = "no-print";
-  card.style.cssText = "background:#f0fdf4;border:1px solid #86efac;border-radius:12px;padding:12px;margin:10px;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,0.06);";
+  card.style.cssText = "background:#f0fdf4;border:1px solid #86efac;border-radius:12px;padding:12px;margin:12px 0;text-align:center;";
   card.innerHTML = `
-    <div style="font-weight:800;font-size:13px;color:#166534;margin-bottom:4px">☁️ Google Drive অটো-ব্যাকআপ (WhatsApp-এর মতো)</div>
+    <div style="font-weight:800;font-size:13px;color:#166534;margin-bottom:4px">☁️ Google Drive অটো-ব্যাকআপ</div>
     <div id="gDriveStatus" style="font-size:11px;color:#15803d;margin-bottom:8px">
-      ${localStorage.getItem("g_last_backup") ? "শেষ ব্যাকআপ: " + localStorage.getItem("g_last_backup") : "এখনো Google Drive যুক্ত করা হয়নি"}
+      ${localStorage.getItem("g_last_backup") ? "✅ শেষ ব্যাকআপ: " + localStorage.getItem("g_last_backup") : "এখনো Google Drive যুক্ত করা হয়নি"}
     </div>
     <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">
-      <button type="button" onclick="connectAndBackupDrive(true)" style="background:#16a34a;color:#fff;border:none;padding:7px 12px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer">🔄 এখনই ব্যাকআপ নিন</button>
-      <button type="button" onclick="restoreFromGoogleDrive()" style="background:#0284c7;color:#fff;border:none;padding:7px 12px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer">📥 Drive থেকে রিস্টোর</button>
+      <button type="button" onclick="connectAndBackupDrive(true)" style="background:#16a34a;color:#fff;border:none;padding:8px 12px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer">🔄 এখনই ব্যাকআপ নিন</button>
+      <button type="button" onclick="restoreFromGoogleDrive()" style="background:#0284c7;color:#fff;border:none;padding:8px 12px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer">📥 Drive থেকে রিস্টোর</button>
     </div>
   `;
-  const nav = document.querySelector(".bottom-nav");
-    const modalBox = document.querySelector("#backupModal > div") || document.querySelector(".bottom-nav").parentNode;
-  modalBox.appendChild(card);
-
+  const modalBox = document.querySelector("#backupModal > div") || document.querySelector(".bottom-nav").parentNode;
+  if (modalBox) modalBox.appendChild(card);
 }
 
 function initGoogleDriveAuth() {
-  if (!window.google || !google.accounts) return;
+  if (!window.google || !google.accounts || !google.accounts.oauth2) {
+    setTimeout(initGoogleDriveAuth, 1000);
+    return;
+  }
   gTokenClient = google.accounts.oauth2.initTokenClient({
     client_id: G_CLIENT_ID,
     scope: G_SCOPE,
@@ -906,6 +904,11 @@ function initGoogleDriveAuth() {
     }
   }
 }
+
+window.addEventListener("DOMContentLoaded", () => {
+  injectDriveUI();
+  setTimeout(initGoogleDriveAuth, 1000);
+});
 
 function connectAndBackupDrive(isManual) {
   if (!navigator.onLine) return alert("ইন্টারনেট সংযোগ চালু করুন!");
@@ -1003,6 +1006,7 @@ localStorage.setItem = function(k, v) {
   }
 };
 </script>
+
 
 
 </body>

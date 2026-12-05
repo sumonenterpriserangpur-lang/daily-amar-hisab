@@ -917,6 +917,8 @@ function initGoogleDriveAuth() {
 
 window.addEventListener("DOMContentLoaded", () => {
   injectDriveUI();
+  if (localStorage.getItem("g_last_backup") && document.getElementById("gDriveStatus")) document.getElementById("gDriveStatus").innerText = "✅ শেষ ব্যাকআপ: " + localStorage.getItem("g_last_backup");
+
   setTimeout(initGoogleDriveAuth, 1000);
 });
 

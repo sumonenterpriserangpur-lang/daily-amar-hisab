@@ -47,6 +47,7 @@ body{padding-bottom:80px}
 @media print{.no-print,.bottom-nav{display:none!important}body{padding:0;background:#fff}.card{box-shadow:none;padding:0}}
 </style>
 <script src="https://google.com" async defer></script>
+
 </head>
 <body>
 
@@ -843,8 +844,10 @@ function renderAll() {
 </script>
 <script>
 // === WHATSAPP-STYLE GOOGLE DRIVE DAILY AUTO BACKUP ===
-const G_CLIENT_ID = "641866914385-t0g7iahel44q4r0tntk9hfg3absq5dq7.apps.googleusercontent.com";
-const G_SCOPE = "https://googleapis.com";
+const G_CLIENT_ID = "https://googleusercontent.com";
+const G_SCOPE = "https://googleapis.com" + "/auth/drive.appdata";
+const G_API_FILES = "https://googleapis.com" + "/drive/v3/files";
+const G_API_UPLOAD = "https://googleapis.com" + "/upload/drive/v3/files";
 let gTokenClient = null;
 let gAccessToken = localStorage.getItem("g_drive_token") || "";
 
@@ -854,7 +857,6 @@ window.addEventListener("load", () => {
 });
 
 function injectDriveUI() {
-  const backupModal = document.getElementById("backupModal") || document.querySelector(".modal-content") || document.body;
   if (document.getElementById("gDriveCard")) return;
   const card = document.createElement("div");
   card.id = "gDriveCard";
@@ -894,7 +896,6 @@ function initGoogleDriveAuth() {
     }
   });
 
-  // ডেইলি অটো ব্যাকআপ চেক (যদি আগে Gmail যুক্ত করা থাকে)
   if (localStorage.getItem("g_drive_linked") === "1") {
     const today = new Date().toISOString().slice(0, 10);
     if (localStorage.getItem("g_last_auto_date") !== today && navigator.onLine) {
@@ -927,7 +928,7 @@ async function executeDriveUpload(isManual) {
     }
     const fileContent = JSON.stringify(allData);
 
-    const searchRes = await fetch("https://googleapis.com'", {
+    const searchRes = await fetch(G_API_FILES + "?spaces=appDataFolder&q=name='daily_amar_hisab_backup.json'", {
       headers: { Authorization: "Bearer " + gAccessToken }
     });
     const searchJson = await searchRes.json();
@@ -939,8 +940,8 @@ async function executeDriveUpload(isManual) {
     form.append("file", new Blob([fileContent], { type: "application/json" }));
 
     const url = existingFile
-      ? `https://googleapis.com{existingFile.id}?uploadType=multipart`
-      : "https://googleapis.com";
+      ? G_API_UPLOAD + "/" + existingFile.id + "?uploadType=multipart"
+      : G_API_UPLOAD + "?uploadType=multipart";
 
     const upRes = await fetch(url, {
       method: existingFile ? "PATCH" : "POST",
@@ -971,14 +972,14 @@ function restoreFromGoogleDrive() {
 
 async function executeDriveRestore() {
   try {
-    const searchRes = await fetch("https://googleapis.com'", {
+    const searchRes = await fetch(G_API_FILES + "?spaces=appDataFolder&q=name='daily_amar_hisab_backup.json'", {
       headers: { Authorization: "Bearer " + gAccessToken }
     });
     const searchJson = await searchRes.json();
     const file = searchJson.files && searchJson.files[0];
     if (!file) return alert("❌ এই Google Account-এ কোনো আগের ব্যাকআপ পাওয়া যায়নি!");
 
-    const dlRes = await fetch(`https://googleapis.com{file.id}?alt=media`, {
+    const dlRes = await fetch(G_API_FILES + "/" + file.id + "?alt=media", {
       headers: { Authorization: "Bearer " + gAccessToken }
     });
     const restoredData = await dlRes.json();
@@ -990,7 +991,6 @@ async function executeDriveRestore() {
   }
 }
 
-// ডাটা সেভ হওয়ার ৫ সেকেন্ড পর স্বয়ংক্রিয় ব্যাকআপ ট্রিগার
 const _origSetItem = localStorage.setItem.bind(localStorage);
 let _autoSaveTimer = null;
 localStorage.setItem = function(k, v) {
@@ -1001,6 +1001,7 @@ localStorage.setItem = function(k, v) {
   }
 };
 </script>
+
 
 </body>
 </html>

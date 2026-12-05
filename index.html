@@ -1026,6 +1026,15 @@ localStorage.setItem = function(k, v) {
 };
 </script>
 
+<script>
+setInterval(() => {
+  const lastB = localStorage.getItem("g_last_backup");
+  const stEl = document.getElementById("gDriveStatus");
+  if (lastB && stEl && stEl.innerText.includes("যুক্ত করা")) {
+    stEl.innerText = "✅ শেষ ব্যাকআপ: " + lastB;
+  }
+}, 1000);
+</script>
 
 
 </body>

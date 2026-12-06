@@ -1008,6 +1008,12 @@ async function executeDriveUpload(isManual) {
     });
 
     const upJson = await upRes.json();
+        if (upRes.status === 401 && gTokenClient) {
+      if (statusEl) statusEl.innerText = "🔄 সেশন নবায়ন হচ্ছে...";
+      gTokenClient.requestAccessToken({ prompt: "" });
+      return;
+    }
+
     if (!upRes.ok) throw new Error(upJson.error?.message || "Upload Failed");
 
     const now = new Date().toLocaleString("bn-BD");

@@ -1,4 +1,4 @@
-const CACHE = "hisab-offline-v1.3";
+const CACHE = "hisab-offline-v1.4";
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(["./", "index.html", "manifest.json", "icon.png"])));
 });

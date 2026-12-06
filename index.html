@@ -888,9 +888,30 @@ function initGoogleDriveAuth() {
     setTimeout(initGoogleDriveAuth, 1000);
     return;
   }
+
+  // Redirect থেকে ফিরে এলে টোকেন ধরা
+  const hashParams = new URLSearchParams(window.location.hash.substring(1));
+  if (hashParams.get("access_token")) {
+    gAccessToken = hashParams.get("access_token");
+    localStorage.setItem("g_drive_token", gAccessToken);
+    localStorage.setItem("g_drive_linked", "1");
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+    setTimeout(() => {
+      if (localStorage.getItem("g_pending_action") === "restore") {
+        localStorage.removeItem("g_pending_action");
+        executeDriveRestore();
+      } else {
+        localStorage.removeItem("g_pending_action");
+        executeDriveUpload(true);
+      }
+    }, 500);
+  }
+
   gTokenClient = google.accounts.oauth2.initTokenClient({
     client_id: G_CLIENT_ID,
     scope: G_SCOPE,
+    ux_mode: /Android/i.test(navigator.userAgent) ? "redirect" : "popup",
+    redirect_uri: window.location.origin + window.location.pathname,
     callback: (resp) => {
       if (resp && resp.access_token) {
         gAccessToken = resp.access_token;
@@ -906,7 +927,7 @@ function initGoogleDriveAuth() {
     }
   });
 
-  if (localStorage.getItem("g_drive_linked") === "1") {
+  if (localStorage.getItem("g_drive_linked") === "1" && !/Android/i.test(navigator.userAgent)) {
     const today = new Date().toISOString().slice(0, 10);
     if (localStorage.getItem("g_last_auto_date") !== today && navigator.onLine) {
       window._manualBackup = false;
@@ -914,6 +935,7 @@ function initGoogleDriveAuth() {
     }
   }
 }
+
 
 window.addEventListener("DOMContentLoaded", () => {
   injectDriveUI();
@@ -926,6 +948,7 @@ function connectAndBackupDrive(isManual) {
   if (!navigator.onLine) return alert("ইন্টারনেট সংযোগ চালু করুন!");
   window._manualBackup = isManual;
   window._pendingRestore = false;
+  localStorage.setItem("g_pending_action", "backup");
   if (gTokenClient) {
     gTokenClient.requestAccessToken({ prompt: localStorage.getItem("g_drive_linked") === "1" ? "" : "consent" });
   } else {
@@ -991,9 +1014,9 @@ function restoreFromGoogleDrive() {
   if (!navigator.onLine) return alert("ইন্টারনেট সংযোগ চালু করুন!");
   if (!confirm("Google Drive থেকে আগের ব্যাকআপ রিস্টোর করলে বর্তমান ডাটা আপডেট হবে। আপনি কি নিশ্চিত?")) return;
   window._pendingRestore = true;
+  localStorage.setItem("g_pending_action", "restore");
   if (gTokenClient) gTokenClient.requestAccessToken({ prompt: "" });
 }
-
 async function executeDriveRestore() {
   try {
     const searchRes = await fetch(G_API_FILES + "?spaces=appDataFolder&q=name='daily_amar_hisab_backup.json'", {

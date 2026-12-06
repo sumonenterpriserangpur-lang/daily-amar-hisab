@@ -949,12 +949,23 @@ function connectAndBackupDrive(isManual) {
   window._manualBackup = isManual;
   window._pendingRestore = false;
 
+  if (/Android/i.test(navigator.userAgent)) {
+    localStorage.setItem("g_pending_action", "backup");
+    const authUrl = ["https://accounts", "google", "com/o/oauth2/v2/auth"].join(".")
+      + "?client_id=" + encodeURIComponent(G_CLIENT_ID)
+      + "&redirect_uri=" + encodeURIComponent(window.location.origin + window.location.pathname)
+      + "&response_type=token"
+      + "&scope=" + encodeURIComponent(G_SCOPE)
+      + "&prompt=" + (localStorage.getItem("g_drive_linked") === "1" ? "none" : "consent");
+    window.location.href = authUrl;
+    return;
+  }
+
   if (gTokenClient) {
     gTokenClient.requestAccessToken({ prompt: localStorage.getItem("g_drive_linked") === "1" ? "" : "consent" });
-  } else {
-    alert("Google সার্ভিস লোড হচ্ছে, ২ সেকেন্ড পর আবার চেষ্টা করুন।");
   }
 }
+
 
 async function executeDriveUpload(isManual) {
   const statusEl = document.getElementById("gDriveStatus");
@@ -1015,11 +1026,19 @@ function restoreFromGoogleDrive() {
   if (!confirm("Google Drive থেকে আগের ব্যাকআপ রিস্টোর করলে বর্তমান ডাটা আপডেট হবে। আপনি কি নিশ্চিত?")) return;
   window._pendingRestore = true;
 
-  if (gTokenClient) {
-    gTokenClient.requestAccessToken({ prompt: "select_account" });
-  } else {
-    alert("Google সার্ভিস লোড হচ্ছে, ২ সেকেন্ড পর আবার চেষ্টা করুন।");
+  if (/Android/i.test(navigator.userAgent)) {
+    localStorage.setItem("g_pending_action", "restore");
+    const authUrl = ["https://accounts", "google", "com/o/oauth2/v2/auth"].join(".")
+      + "?client_id=" + encodeURIComponent(G_CLIENT_ID)
+      + "&redirect_uri=" + encodeURIComponent(window.location.origin + window.location.pathname)
+      + "&response_type=token"
+      + "&scope=" + encodeURIComponent(G_SCOPE)
+      + "&prompt=select_account";
+    window.location.href = authUrl;
+    return;
   }
+
+  if (gTokenClient) gTokenClient.requestAccessToken({ prompt: "" });
 }
 
 const _origSetItem = localStorage.setItem.bind(localStorage);

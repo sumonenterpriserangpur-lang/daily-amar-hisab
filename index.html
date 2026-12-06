@@ -852,7 +852,9 @@ function renderAll() {
 }
 </script>
 <script>
-// === SMART AUTO-SYNC WITH AUTO TOKEN REFRESH ===
+// === SMART AUTO-SYNC ON FIRST TOUCH/CLICK ===
+let _syncCheckedThisSession = false;
+
 async function checkAndAutoSyncDrive() {
   if (!navigator.onLine || localStorage.getItem("g_drive_linked") !== "1") return;
   if (!gAccessToken) {
@@ -888,15 +890,15 @@ async function checkAndAutoSyncDrive() {
   } catch (e) {}
 }
 
-const _origUploadFn = executeDriveUpload;
-executeDriveUpload = async function(isManual) {
-  await _origUploadFn(isManual);
-  _origSetItem("g_sync_ts", Date.now().toString());
-};
-
-setTimeout(checkAndAutoSyncDrive, 2500);
-setInterval(checkAndAutoSyncDrive, 25000);
+// ব্যবহারকারী স্ক্রিনে প্রথমবার টাচ/ক্লিক করা মাত্রই নীরবে সিঙ্ক চেক করবে
+document.addEventListener("click", () => {
+  if (!_syncCheckedThisSession && navigator.onLine && localStorage.getItem("g_drive_linked") === "1") {
+    _syncCheckedThisSession = true;
+    checkAndAutoSyncDrive();
+  }
+}, { capture: true });
 </script>
+
 
 </body>
 </html>

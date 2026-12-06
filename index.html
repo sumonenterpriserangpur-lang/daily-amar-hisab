@@ -949,6 +949,12 @@ function connectAndBackupDrive(isManual) {
   window._manualBackup = isManual;
   window._pendingRestore = false;
 
+  // যদি আগে থেকেই টোকেন থাকে, তবে কোনো পপ-আপ ছাড়াই সরাসরি ব্যাকআপ নেবে
+  if (gAccessToken && localStorage.getItem("g_drive_linked") === "1") {
+    executeDriveUpload(isManual);
+    return;
+  }
+
   if (gTokenClient) {
     gTokenClient.requestAccessToken({ prompt: localStorage.getItem("g_drive_linked") === "1" ? "" : "consent" });
   } else {

@@ -1057,6 +1057,16 @@ document.addEventListener("click", () => {
 }, { capture: true });
 
 </script>
+<script>
+// === ONE-CLICK SYNC BUTTON & STATUS ===
+setInterval(() => {
+  const st = document.getElementById("gDriveStatus");
+  const last = localStorage.getItem("g_last_backup");
+  if (st && last && !st.innerText.includes(last)) {
+    st.innerText = "✅ শেষ ব্যাকআপ: " + last;
+  }
+}, 1500);
+</script>
 
 
 </body>

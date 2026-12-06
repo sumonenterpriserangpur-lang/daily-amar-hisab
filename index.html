@@ -852,14 +852,159 @@ function renderAll() {
 }
 </script>
 <script>
-// === SMART AUTO-SYNC ON FIRST TOUCH/CLICK ===
-let _syncCheckedThisSession = false;
+// === COMPLETE GOOGLE DRIVE AUTO-BACKUP, RESTORE & AUTO-SYNC ===
+const G_CLIENT_ID = ["641866914385-t0g7iahel44q4r0tntk9hfg3absq5dq7", "apps", "googleusercontent", "com"].join(".");
+const G_HOST = ["https://www", "googleapis", "com"].join(".");
+const G_SCOPE = G_HOST + "/auth/drive.appdata";
+const G_API_FILES = G_HOST + "/drive/v3/files";
+const G_API_UPLOAD = G_HOST + "/upload/drive/v3/files";
+
+let gTokenClient = null;
+let gAccessToken = localStorage.getItem("g_drive_token") || "";
+const _rawSetItem = localStorage.setItem.bind(localStorage);
+
+function initGoogleDriveAuth() {
+  if (!window.google || !google.accounts || !google.accounts.oauth2) {
+    setTimeout(initGoogleDriveAuth, 800);
+    return;
+  }
+  gTokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: G_CLIENT_ID,
+    scope: G_SCOPE,
+    callback: (resp) => {
+      if (resp && resp.access_token) {
+        gAccessToken = resp.access_token;
+        _rawSetItem("g_drive_token", gAccessToken);
+        _rawSetItem("g_drive_linked", "1");
+        if (window._pendingRestore) {
+          window._pendingRestore = false;
+          executeDriveRestore();
+        } else if (window._pendingSync) {
+          window._pendingSync = false;
+          checkAndAutoSyncDrive();
+        } else {
+          executeDriveUpload(window._manualBackup || false);
+        }
+      }
+    }
+  });
+}
+initGoogleDriveAuth();
+
+function connectAndBackupDrive(isManual) {
+  if (!navigator.onLine) return alert("ইন্টারনেট সংযোগ চালু করুন!");
+  window._manualBackup = isManual;
+  window._pendingRestore = false;
+  window._pendingSync = false;
+  if (gAccessToken && localStorage.getItem("g_drive_linked") === "1") {
+    executeDriveUpload(isManual);
+    return;
+  }
+  if (gTokenClient) {
+    gTokenClient.requestAccessToken({ prompt: localStorage.getItem("g_drive_linked") === "1" ? "" : "consent" });
+  } else {
+    alert("Google সার্ভিস লোড হচ্ছে, ২ সেকেন্ড পর আবার চেষ্টা করুন।");
+  }
+}
+
+async function executeDriveUpload(isManual) {
+  const statusEl = document.getElementById("gDriveStatus");
+  try {
+    if (statusEl) statusEl.innerText = "⏳ Google Drive-এ ব্যাকআপ হচ্ছে...";
+    const allData = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k.startsWith("g_")) allData[k] = localStorage.getItem(k);
+    }
+    const fileContent = JSON.stringify(allData);
+
+    const searchRes = await fetch(G_API_FILES + "?spaces=appDataFolder&q=name='daily_amar_hisab_backup.json'", {
+      headers: { Authorization: "Bearer " + gAccessToken }
+    });
+    if (searchRes.status === 401 && gTokenClient) {
+      window._manualBackup = isManual;
+      gTokenClient.requestAccessToken({ prompt: "" });
+      return;
+    }
+    const searchJson = await searchRes.json();
+    const existingFile = searchJson.files && searchJson.files[0];
+    const metadata = { name: "daily_amar_hisab_backup.json" };
+    if (!existingFile) metadata.parents = ["appDataFolder"];
+
+    const boundary = "-------314159265358979323846";
+    const body = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"
+      + JSON.stringify(metadata) + "\r\n--" + boundary + "\r\nContent-Type: application/json\r\n\r\n"
+      + fileContent + "\r\n--" + boundary + "--";
+
+    const url = existingFile
+      ? G_API_UPLOAD + "/" + existingFile.id + "?uploadType=multipart"
+      : G_API_UPLOAD + "?uploadType=multipart";
+
+    const upRes = await fetch(url, {
+      method: existingFile ? "PATCH" : "POST",
+      headers: {
+        Authorization: "Bearer " + gAccessToken,
+        "Content-Type": "multipart/related; boundary=" + boundary
+      },
+      body: body
+    });
+
+    if (upRes.status === 401 && gTokenClient) {
+      window._manualBackup = isManual;
+      gTokenClient.requestAccessToken({ prompt: "" });
+      return;
+    }
+    if (!upRes.ok) throw new Error("Upload Failed");
+
+    const now = new Date().toLocaleString("bn-BD");
+    const ts = Date.now().toString();
+    _rawSetItem("g_last_backup", now);
+    _rawSetItem("g_sync_ts", ts);
+    if (statusEl) statusEl.innerText = "✅ শেষ ব্যাকআপ: " + now;
+    if (isManual) alert("✅ আপনার সব হিসাব Google Drive-এ সফলভাবে ব্যাকআপ হয়েছে!");
+  } catch (e) {
+    if (statusEl) statusEl.innerText = "❌ ব্যাকআপ ব্যর্থ হয়েছে";
+    if (isManual) alert("ব্যাকআপ ব্যর্থ হয়েছে, আবার চেষ্টা করুন।");
+  }
+}
+
+function restoreFromGoogleDrive() {
+  if (!navigator.onLine) return alert("ইন্টারনেট সংযোগ চালু করুন!");
+  if (!confirm("Google Drive থেকে আগের ব্যাকআপ রিস্টোর করলে বর্তমান ডাটা আপডেট হবে। আপনি কি নিশ্চিত?")) return;
+  window._pendingRestore = true;
+  window._pendingSync = false;
+  if (gTokenClient) gTokenClient.requestAccessToken({ prompt: "select_account" });
+}
+
+async function executeDriveRestore() {
+  try {
+    const searchRes = await fetch(G_API_FILES + "?spaces=appDataFolder&q=name='daily_amar_hisab_backup.json'&fields=files(id,modifiedTime)", {
+      headers: { Authorization: "Bearer " + gAccessToken }
+    });
+    const searchJson = await searchRes.json();
+    const file = searchJson.files && searchJson.files[0];
+    if (!file) return alert("❌ এই Google Account-এ কোনো ব্যাকআপ পাওয়া যায়নি!");
+
+    const dlRes = await fetch(G_API_FILES + "/" + file.id + "?alt=media", {
+      headers: { Authorization: "Bearer " + gAccessToken }
+    });
+    const restoredData = await dlRes.json();
+    Object.keys(restoredData).forEach(k => _rawSetItem(k, restoredData[k]));
+    _rawSetItem("g_sync_ts", new Date(file.modifiedTime).getTime().toString());
+    alert("✅ সব হিসাব সফলভাবে রিস্টোর হয়েছে! অ্যাপ রিলোড হচ্ছে...");
+    location.reload();
+  } catch (e) {
+    alert("রিস্টোর করতে সমস্যা হয়েছে।");
+  }
+}
 
 async function checkAndAutoSyncDrive() {
   if (!navigator.onLine || localStorage.getItem("g_drive_linked") !== "1") return;
   if (!gAccessToken) {
-   window._pendingSync = true; 
-    if (gTokenClient) gTokenClient.requestAccessToken({ prompt: "" });
+    if (gTokenClient) {
+      window._pendingSync = true;
+      gTokenClient.requestAccessToken({ prompt: "" });
+    }
     return;
   }
   try {
@@ -879,61 +1024,37 @@ async function checkAndAutoSyncDrive() {
     const remoteTime = new Date(file.modifiedTime).getTime();
     const localSyncTime = Number(localStorage.getItem("g_sync_ts") || 0);
 
-    if (remoteTime > localSyncTime + 3000) {
+    if (remoteTime > localSyncTime + 2000) {
       const dlRes = await fetch(G_API_FILES + "/" + file.id + "?alt=media", {
         headers: { Authorization: "Bearer " + gAccessToken }
       });
       if (!dlRes.ok) return;
       const restoredData = await dlRes.json();
-      Object.keys(restoredData).forEach(k => _origSetItem(k, restoredData[k]));
-      _origSetItem("g_sync_ts", remoteTime.toString());
+      Object.keys(restoredData).forEach(k => _rawSetItem(k, restoredData[k]));
+      _rawSetItem("g_sync_ts", remoteTime.toString());
       location.reload();
     }
   } catch (e) {}
 }
 
-// ব্যবহারকারী স্ক্রিনে প্রথমবার টাচ/ক্লিক করা মাত্রই নীরবে সিঙ্ক চেক করবে
+// ডাটা পরিবর্তন হলে ৫ সেকেন্ড পর অটো-ব্যাকআপ
+let _autoSaveTimer = null;
+localStorage.setItem = function(k, v) {
+  _rawSetItem(k, v);
+  if (!k.startsWith("g_") && localStorage.getItem("g_drive_linked") === "1" && navigator.onLine) {
+    clearTimeout(_autoSaveTimer);
+    _autoSaveTimer = setTimeout(() => executeDriveUpload(false), 5000);
+  }
+};
+
+// অ্যাপে প্রথমবার ক্লিক/টাচ করলে (gTokenClient লোড হওয়ার পর) অটো-সিঙ্ক চেক
+let _syncDone = false;
 document.addEventListener("click", () => {
-  if (!_syncCheckedThisSession && navigator.onLine && localStorage.getItem("g_drive_linked") === "1") {
-    _syncCheckedThisSession = true;
+  if (!_syncDone && gTokenClient && navigator.onLine && localStorage.getItem("g_drive_linked") === "1") {
+    _syncDone = true;
     checkAndAutoSyncDrive();
   }
 }, { capture: true });
-  const G_CLIENT_ID = ["641866914385-t0g7iahel44q4r0tntk9hfg3absq5dq7", "apps", "googleusercontent", "com"].join(".");
-const G_HOST = ["https://www", "googleapis", "com"].join(".");
-const G_SCOPE = G_HOST + "/auth/drive.appdata";
-const G_API_FILES = G_HOST + "/drive/v3/files";
-const G_API_UPLOAD = G_HOST + "/upload/drive/v3/files";
-let gTokenClient = null;
-let gAccessToken = localStorage.getItem("g_drive_token") || "";
-
-function initGoogleDriveAuth() {
-  if (!window.google || !google.accounts || !google.accounts.oauth2) {
-    setTimeout(initGoogleDriveAuth, 1000);
-    return;
-  }
-  gTokenClient = google.accounts.oauth2.initTokenClient({
-    client_id: G_CLIENT_ID,
-    scope: G_SCOPE,
-    callback: (resp) => {
-      if (resp && resp.access_token) {
-        gAccessToken = resp.access_token;
-        localStorage.setItem("g_drive_token", gAccessToken);
-        localStorage.setItem("g_drive_linked", "1");
-        if (window._pendingRestore) {
-          window._pendingRestore = false;
-          executeDriveRestore();
-        } else if (window._pendingSync) {
-          window._pendingSync = false;
-          checkAndAutoSyncDrive();
-        } else {
-          executeDriveUpload(window._manualBackup || false);
-        }
-      }
-    }
-  });
-}
-setTimeout(initGoogleDriveAuth, 1000);
 
 </script>
 

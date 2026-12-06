@@ -852,13 +852,21 @@ function renderAll() {
 }
 </script>
 <script>
-// === SMART AUTO-SYNC (AUTO-RESTORE NEWER DATA ON OPEN) ===
+// === SMART AUTO-SYNC WITH AUTO TOKEN REFRESH ===
 async function checkAndAutoSyncDrive() {
-  if (!navigator.onLine || localStorage.getItem("g_drive_linked") !== "1" || !gAccessToken) return;
+  if (!navigator.onLine || localStorage.getItem("g_drive_linked") !== "1") return;
+  if (!gAccessToken) {
+    if (gTokenClient) gTokenClient.requestAccessToken({ prompt: "" });
+    return;
+  }
   try {
     const searchRes = await fetch(G_API_FILES + "?spaces=appDataFolder&q=name='daily_amar_hisab_backup.json'&fields=files(id,modifiedTime)", {
       headers: { Authorization: "Bearer " + gAccessToken }
     });
+    if (searchRes.status === 401 && gTokenClient) {
+      gTokenClient.requestAccessToken({ prompt: "" });
+      return;
+    }
     if (!searchRes.ok) return;
     const searchJson = await searchRes.json();
     const file = searchJson.files && searchJson.files[0];
@@ -867,7 +875,6 @@ async function checkAndAutoSyncDrive() {
     const remoteTime = new Date(file.modifiedTime).getTime();
     const localSyncTime = Number(localStorage.getItem("g_sync_ts") || 0);
 
-    // যদি Google Drive-এ বর্তমান ডিভাইসের চেয়ে নতুন ব্যাকআপ থাকে তবেই অটো-রিস্টোর হবে
     if (remoteTime > localSyncTime + 3000) {
       const dlRes = await fetch(G_API_FILES + "/" + file.id + "?alt=media", {
         headers: { Authorization: "Bearer " + gAccessToken }
@@ -881,19 +888,15 @@ async function checkAndAutoSyncDrive() {
   } catch (e) {}
 }
 
-// আপলোড সফল হলে লোকাল সিঙ্ক টাইম আপডেট রাখা
 const _origUploadFn = executeDriveUpload;
 executeDriveUpload = async function(isManual) {
   await _origUploadFn(isManual);
   _origSetItem("g_sync_ts", Date.now().toString());
 };
 
-// অ্যাপ খোলার ২.৫ সেকেন্ড পর এবং প্রতি ৩০ সেকেন্ড পরপর অটো-সিঙ্ক চেক
 setTimeout(checkAndAutoSyncDrive, 2500);
-setInterval(checkAndAutoSyncDrive, 30000);
+setInterval(checkAndAutoSyncDrive, 25000);
 </script>
-
-
 
 </body>
 </html>

@@ -2,7 +2,7 @@
       "relation": ["delegate_permission/common.handle_all_urls"],
       "target": {
         "namespace": "android_app",
-        "package_name": "com.itpoint.dailyamarhisab",
-        "sha256_cert_fingerprints": ["E4:29:CE:4B:3D:22:B3:E0:CB:FD:ED:A9:0A:D3:DE:65:D2:18:40:9B:D1:C2:15:84:F7:81:53:15:67:7F:08:8A"]
+        "package_name": "io.github.sumonenterpriserangpur_lang.twa",
+        "sha256_cert_fingerprints": ["8C:94:A0:71:68:E1:61:12:32:C5:5C:5C:98:35:15:24:A8:9B:C8:18:D6:9F:C8:66:8B:DD:29:C4:6D:D0:17:54"]
       }
     }]

@@ -858,6 +858,7 @@ let _syncCheckedThisSession = false;
 async function checkAndAutoSyncDrive() {
   if (!navigator.onLine || localStorage.getItem("g_drive_linked") !== "1") return;
   if (!gAccessToken) {
+   window._pendingSync = true; 
     if (gTokenClient) gTokenClient.requestAccessToken({ prompt: "" });
     return;
   }
@@ -866,6 +867,7 @@ async function checkAndAutoSyncDrive() {
       headers: { Authorization: "Bearer " + gAccessToken }
     });
     if (searchRes.status === 401 && gTokenClient) {
+      window._pendingSync = true;
       gTokenClient.requestAccessToken({ prompt: "" });
       return;
     }
@@ -897,6 +899,42 @@ document.addEventListener("click", () => {
     checkAndAutoSyncDrive();
   }
 }, { capture: true });
+  const G_CLIENT_ID = ["641866914385-t0g7iahel44q4r0tntk9hfg3absq5dq7", "apps", "googleusercontent", "com"].join(".");
+const G_HOST = ["https://www", "googleapis", "com"].join(".");
+const G_SCOPE = G_HOST + "/auth/drive.appdata";
+const G_API_FILES = G_HOST + "/drive/v3/files";
+const G_API_UPLOAD = G_HOST + "/upload/drive/v3/files";
+let gTokenClient = null;
+let gAccessToken = localStorage.getItem("g_drive_token") || "";
+
+function initGoogleDriveAuth() {
+  if (!window.google || !google.accounts || !google.accounts.oauth2) {
+    setTimeout(initGoogleDriveAuth, 1000);
+    return;
+  }
+  gTokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: G_CLIENT_ID,
+    scope: G_SCOPE,
+    callback: (resp) => {
+      if (resp && resp.access_token) {
+        gAccessToken = resp.access_token;
+        localStorage.setItem("g_drive_token", gAccessToken);
+        localStorage.setItem("g_drive_linked", "1");
+        if (window._pendingRestore) {
+          window._pendingRestore = false;
+          executeDriveRestore();
+        } else if (window._pendingSync) {
+          window._pendingSync = false;
+          checkAndAutoSyncDrive();
+        } else {
+          executeDriveUpload(window._manualBackup || false);
+        }
+      }
+    }
+  });
+}
+setTimeout(initGoogleDriveAuth, 1000);
+
 </script>
 
 

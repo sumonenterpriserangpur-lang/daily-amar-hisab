@@ -1091,8 +1091,7 @@ function shareDailyAmarHisabApp() {
   if (navigator.share) {
     navigator.share({
       title: "Daily Amar Hisab",
-      text: shareText,
-      url:
+      text: shareText
     }).catch(() => {});
   } else {
     navigator.clipboard.writeText(shareText).then(() => {
@@ -1103,7 +1102,6 @@ function shareDailyAmarHisabApp() {
   }
 }
 
-// ব্যাকআপ ও সেটিংস পপ-আপের নিচে শেয়ার বাটন যুক্ত করা
 setInterval(() => {
   const card = document.getElementById("gDriveCard");
   if (card && !document.getElementById("shareAppBtnBox")) {
@@ -1114,6 +1112,7 @@ setInterval(() => {
     card.appendChild(div);
   }
 }, 1000);
+
 </script>
 
 

@@ -1092,6 +1092,7 @@ function shareDailyAmarHisabApp() {
     navigator.share({
       title: "Daily Amar Hisab",
       text: shareText,
+      url:
     }).catch(() => {});
   } else {
     navigator.clipboard.writeText(shareText).then(() => {

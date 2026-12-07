@@ -1082,6 +1082,39 @@ setInterval(() => {
   }
 }, 1500);
 </script>
+<script>
+// === ONE-CLICK SHARE APP BUTTON ===
+function shareAmarHisabApp() {
+  const appUrl = ["https://sumonenterpriserangpur-lang", "github", "io/daily-amar-hisab/"].join(".");
+  const shareText = "📱 প্রতিদিনের আয়-ব্যয়, কিস্তি ও বাইকের মাইলেজের হিসাব রাখুন একদম ফ্রিতে! Google Drive অটো-ব্যাকআপসহ Daily Amar Hisab অ্যাপটি ব্যবহার করুন:\n" + appUrl;
+
+  if (navigator.share) {
+    navigator.share({
+      title: "Daily Amar Hisab",
+      text: shareText,
+      url: appUrl
+    }).catch(() => {});
+  } else {
+    navigator.clipboard.writeText(shareText).then(() => {
+      alert("✅ অ্যাপের লিংক কপি হয়েছে! এখন WhatsApp বা Messenger-এ পেস্ট করে বন্ধুদের পাঠান।");
+    }).catch(() => {
+      prompt("নিচের লিংকটি কপি করে বন্ধুদের পাঠান:", appUrl);
+    });
+  }
+}
+
+// ব্যাকআপ ও সেটিংস পপ-আপের নিচে শেয়ার বাটন যুক্ত করা
+setInterval(() => {
+  const card = document.getElementById("gDriveCard");
+  if (card && !document.getElementById("shareAppBtnBox")) {
+    const div = document.createElement("div");
+    div.id = "shareAppBtnBox";
+    div.style.cssText = "margin-top:10px;padding-top:10px;border-top:1px dashed #86efac;text-align:center;";
+    div.innerHTML = `<button type="button" onclick="shareAmarHisabApp()" style="background:linear-gradient(135deg,#059669,#10b981);color:#fff;border:none;padding:9px 14px;border-radius:10px;font-size:12px;font-weight:800;cursor:pointer;width:100%;box-shadow:0 2px 6px rgba(16,185,129,0.3);">📤 বন্ধুদের শেয়ার করুন (Share App)</button>`;
+    card.appendChild(div);
+  }
+}, 1000);
+</script>
 
 
 </body>

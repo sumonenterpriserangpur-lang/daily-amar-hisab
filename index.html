@@ -1114,7 +1114,15 @@ setInterval(() => {
 }, 1000);
 
 </script>
-
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').then(r => r.update());
+  let rf = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!rf) { rf = true; location.reload(); }
+  });
+}
+</script>
 
 </body>
 </html>
